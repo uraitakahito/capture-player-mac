@@ -2,7 +2,7 @@
 # Viewer/ が、取り込んだ時のままかを見る:
 # - file の sha256 が SHA256SUMS と合う（手で触った file を止める）
 # - 置いてある file が、一覧の物と lock・SHA256SUMS だけ
-# - __version の版が、lock の tag と同じ
+# - __version の版が lock の tag と同じで、revision が lock の commit の頭
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -22,6 +22,12 @@ tag=$(sed -n 's/.*"tag": "\([^"]*\)".*/\1/p' viewer.lock.json)
 version=$(sed -n 's/.*"version":"\([^"]*\)".*/\1/p' __version)
 if [[ -z "$tag" || "$tag" != "$version" ]]; then
   echo "viewer.lock.json の tag '$tag' と __version の版 '$version' が違う" >&2
+  exit 1
+fi
+commit=$(sed -n 's/.*"commit": "\([^"]*\)".*/\1/p' viewer.lock.json)
+revision=$(sed -n 's/.*"revision":"\([^"]*\)".*/\1/p' __version)
+if [[ ${#revision} -lt 7 || "$commit" != "$revision"* ]]; then
+  echo "viewer.lock.json の commit '$commit' と __version の revision '$revision' が違う" >&2
   exit 1
 fi
 echo "Viewer/ は capture-player $tag の取り込みのまま"

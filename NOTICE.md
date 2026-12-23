@@ -27,5 +27,5 @@ Software and AGPL-3.0-or-later. What capture-player changed in them, and when, i
 listed in its own
 [NOTICE.md](https://github.com/uraitakahito/capture-player/blob/v0.6.0/NOTICE.md);
 those changes are by the capture-player authors and under the same license.
-`ui.js` and `sw.js` also bundle third-party packages, whose notices are kept in
-the banners inside the files.
+`ui.js` and `sw.js` also bundle third-party packages. The notices that the build
+keeps for them are in the banners inside the files.
