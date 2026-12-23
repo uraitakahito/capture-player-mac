@@ -1,0 +1,27 @@
+#!/bin/bash
+# Viewer/ が、取り込んだ時のままかを見る:
+# - file の sha256 が SHA256SUMS と合う（手で触った file を止める）
+# - 置いてある file が、一覧の物と lock・SHA256SUMS だけ
+# - __version の版が、lock の tag と同じ
+set -euo pipefail
+
+root=$(cd "$(dirname "$0")/.." && pwd)
+cd "$root/Viewer"
+
+shasum -a 256 -c SHA256SUMS --quiet
+
+expected=$( (cut -c67- SHA256SUMS; echo SHA256SUMS; echo viewer.lock.json) | sort)
+actual=$(ls -A | sort)
+if [[ "$expected" != "$actual" ]]; then
+  echo "Viewer/ の file が一覧と違う:" >&2
+  diff <(echo "$expected") <(echo "$actual") >&2 || true
+  exit 1
+fi
+
+tag=$(sed -n 's/.*"tag": "\([^"]*\)".*/\1/p' viewer.lock.json)
+version=$(sed -n 's/.*"version":"\([^"]*\)".*/\1/p' __version)
+if [[ -z "$tag" || "$tag" != "$version" ]]; then
+  echo "viewer.lock.json の tag '$tag' と __version の版 '$version' が違う" >&2
+  exit 1
+fi
+echo "Viewer/ は capture-player $tag の取り込みのまま"

@@ -69,11 +69,12 @@ actor RawClient {
       }
       group.addTask {
         do { try await Task.sleep(for: limit) } catch { return (.closed, nil) }
-        // 時限が来た。待っている受け取りを終わらせる
-        connection.cancel()
         return (.timedOut, nil)
       }
       let first = await group.next()!
+      // 時限が先に来た時は、答えを決めた後で、待っている受け取りを終わらせる。
+      // 時限の側で先に切ると、切られた受け取りが「相手が閉じた」と先に答えて、閉じない server を見逃しうる
+      if first.0 == .timedOut { connection.cancel() }
       group.cancelAll()
       return first
     }

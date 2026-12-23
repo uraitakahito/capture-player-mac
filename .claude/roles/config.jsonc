@@ -11,6 +11,11 @@
         "run": ["git", "diff", "--check", "4b825dc642cb6eb9a060e54bf8d69288fbee4904", "HEAD"],
       },
       {
+        // Viewer/ が、取り込んだ時のまま（sha256・file の一覧・版）であること
+        "name": "viewer",
+        "run": ["scripts/check-viewer.sh"],
+      },
+      {
         "name": "format",
         "run": ["swift", "format", "lint", "--strict", "--recursive", "Package.swift", "Sources", "Tests"],
       },
