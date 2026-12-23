@@ -105,13 +105,17 @@ The window shows the whole capture-player viewer, so some things are there that 
 `Viewer/viewer.lock.json` says which tag it is, and `scripts/check-viewer.sh` fails if a file differs
 from the copy that was taken.
 
-To take a newer one from a running capture-player:
+To take a newer one, name the tag. The build comes from
+[capture-player's releases](https://github.com/uraitakahito/capture-player/releases) (v0.7.0 and later):
 
 ```sh
-scripts/update-viewer.sh http://127.0.0.1:8897
+scripts/update-viewer.sh v0.7.0
 ```
 
-It stops without writing anything unless the build names a tag and its revision is that tag's commit.
+A running capture-player works too: `scripts/update-viewer.sh http://127.0.0.1:8897`.
+
+It stops without writing anything unless the archive matches its SHA-256 (for a release), the build names
+a tag, and its revision is that tag's commit.
 After it, bring the version in [NOTICE.md](NOTICE.md) up to date and run the tests: they hold what
 capture-player's own end-to-end tests expect of the sample archives, and show what a new viewer breaks in
 WebKit.
