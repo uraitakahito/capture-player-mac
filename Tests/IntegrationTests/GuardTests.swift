@@ -66,6 +66,17 @@ private let probePage = """
       addEventListener('message', (e) => { if (e.data?.childWebRTC) done(e.data.childWebRTC); });
       const f = document.createElement('iframe'); f.src = './index.html?child'; document.body.appendChild(f);
     });
+    // 中の枠に通す 3 つの形（data:・blob:・srcdoc）の文書の中でも、入口が無いか。枠の中から親へ知らせる。
+    // data: の枠は origin が別になり、親からは中を読めないので、中の script に答えさせる
+    const report = (kind) => `<script>parent.postMessage({ frameKind: '${kind}', names: ['RTCPeerConnection', 'webkitRTCPeerConnection', 'RTCDataChannel', 'RTCSessionDescription', 'RTCIceCandidate'].filter((n) => typeof window[n] !== 'undefined') }, '*')<\\/script>`;
+    const namesIn = (kind, set) => settle((done) => {
+      addEventListener('message', (e) => { if (e.data?.frameKind === kind) done(e.data.names.join(',') || 'none'); });
+      const f = document.createElement('iframe'); set(f, report(kind)); document.body.appendChild(f);
+    });
+    out.webrtcNames = ['RTCPeerConnection', 'webkitRTCPeerConnection', 'RTCDataChannel', 'RTCSessionDescription', 'RTCIceCandidate'].filter((n) => typeof window[n] !== 'undefined').join(',') || 'none';
+    out.webrtcNamesInDataFrame = await namesIn('data', (f, html) => { f.src = 'data:text/html,' + encodeURIComponent(html); });
+    out.webrtcNamesInBlobFrame = await namesIn('blob', (f, html) => { f.src = URL.createObjectURL(new Blob([html], { type: 'text/html' })); });
+    out.webrtcNamesInSrcdocFrame = await namesIn('srcdoc', (f, html) => { f.srcdoc = html; });
     const Peer = window.RTCPeerConnection ?? blank.contentWindow.RTCPeerConnection;
     if (Peer) {
       const peer = new Peer({ iceServers: [{ urls: `stun:127.0.0.1:${query.get('u')}` }] });
@@ -123,6 +134,11 @@ private let readResult = "return window.__result ?? null;"
     #expect(result["webrtc"] as? String == "undefined")
     #expect(result["webrtcInBlankFrame"] as? String == "undefined")
     #expect(result["webrtcInLoadedFrame"] as? String == "undefined")
+    // 消す 5 つの名が、頁にも、中の枠に通す 3 つの形（data:・blob:・srcdoc）の文書にも、1 つも残っていない
+    #expect(result["webrtcNames"] as? String == "none")
+    #expect(result["webrtcNamesInDataFrame"] as? String == "none")
+    #expect(result["webrtcNamesInBlobFrame"] as? String == "none")
+    #expect(result["webrtcNamesInSrcdocFrame"] as? String == "none")
     // 外への枠の移動は、方針が断って知らせる（window.open は、人の操作でないので WebKit が先に断り、知らせは来ない）
     #expect(page.refused.map(\.path) == ["/by-frame"], "refused: \(page.refused)")
   }
@@ -147,6 +163,9 @@ private let readResult = "return window.__result ?? null;"
     #expect(result["serviceWorker"] as? String == "sent")
     #expect(result["worker"] as? String == "sent")
     #expect(result["webrtc"] as? String == "function")
+    #expect((result["webrtcNamesInDataFrame"] as? String ?? "").contains("RTCPeerConnection"))
+    #expect((result["webrtcNamesInBlobFrame"] as? String ?? "").contains("RTCPeerConnection"))
+    #expect((result["webrtcNamesInSrcdocFrame"] as? String ?? "").contains("RTCPeerConnection"))
     let paths = Set(outside.requests.compactMap { $0.split(separator: " ").dropFirst().first.map(String.init) })
     #expect(
       paths.isSuperset(of: [
