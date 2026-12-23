@@ -43,7 +43,7 @@ private let replayState = """
   return { bar, frames, signature, ui: text.join(' ').replace(/\\s+/g, ' ') };
   """
 
-/// 見本を開いて、再生の頁（記録の URL と時刻）を出す。
+/// 見本を開いて、再生のページ（記録の URL と時刻）を出す。
 @MainActor
 private func replay(_ name: String, url: String, timestamp: String, atCaptureScale: Bool = false) async throws
   -> (page: GuardedPage, state: [String: Any])
@@ -69,7 +69,7 @@ private func frames(_ state: [String: Any]) -> [[String: Any]] { state["frames"]
 
 /// 期待は capture-player の e2e（Chrome）と同じ物。ビューアを取り込み直した時に、WebKit で壊れた所がここで分かる。
 @MainActor @Suite("見本の WACZ の再生", .serialized) struct ReplayTests {
-  @Test("記録した頁が出て、署名の無い WACZ は not signed と出る") func replaysRecordedPage() async throws {
+  @Test("記録したページが出て、署名の無い WACZ は not signed と出る") func replaysRecordedPage() async throws {
     let (page, state) = try await replay(
       "viewport-picture-width", url: "http://127.0.0.1:19461/viewport/picture-width", timestamp: "20261114120025")
     defer { page.close() }
@@ -110,15 +110,15 @@ private func frames(_ state: [String: Any]) -> [[String: Any]] { state["frames"]
     #expect(frames(state).filter { ($0["href"] as? String ?? "").contains("urn:browserhive:frame-snapshot:") }.count == 2)
   }
 
-  @Test("本文を残さなかった文書は、空の頁でなく知らせを出す") func showsTruncatedNotice() async throws {
+  @Test("本文を残さなかった文書は、空のページでなく知らせを出す") func showsTruncatedNotice() async throws {
     let (page, state) = try await replay(
       "truncated-document", url: "http://capture-fixtures-2-a.browserhive:8080/redirect-target", timestamp: "20261111141833")
     defer { page.close() }
     #expect((frames(state).first?["text"] as? String ?? "").contains("The archive did not keep the body of this document."))
   }
 
-  /// 見本は、1280×800・倍率 1 の窓で撮った頁。窓の幅と倍率で絵を選び、記録に在るのは `width-l-1x` だけ。
-  @Test("撮った時の倍率の窓では、頁が記録に在る絵を選ぶ") func captureScaleWindowPicksRecordedImage() async throws {
+  /// 見本は、1280×800・倍率 1 の窓で撮ったページ。窓の幅と倍率で絵を選び、記録に在るのは `width-l-1x` だけ。
+  @Test("撮った時の倍率の窓では、ページが記録に在る絵を選ぶ") func captureScaleWindowPicksRecordedImage() async throws {
     let (page, state) = try await replay(
       "viewport-picture-width", url: "http://127.0.0.1:19461/viewport/picture-width", timestamp: "20261114120025", atCaptureScale: true)
     defer { page.close() }
@@ -128,7 +128,7 @@ private func frames(_ state: [String: Any]) -> [[String: Any]] { state["frames"]
 
   /// 対照。画面の倍率が 1 の機械（Retina でない画面だけの Mac など）では、ふつうの窓でも記録に在る絵を選ぶので、見ない。
   @Test(
-    "対照: 画面の倍率のままの窓では、頁が記録に無い絵を求める",
+    "対照: 画面の倍率のままの窓では、ページが記録に無い絵を求める",
     .enabled(if: (NSScreen.main?.backingScaleFactor ?? 1) > 1, "画面の倍率が 1 の機械では、差が出ない"))
   func screenScaleWindowAsksForUnrecordedImage() async throws {
     let (page, state) = try await replay(

@@ -19,7 +19,7 @@ import WebKit
     #expect(DropWebView.waczFiles(in: pasteboard).isEmpty)
   }
 
-  @Test("窓に落とされた WACZ は、頁へ渡さず、アプリに渡す") func droppedFilesGoToThePlayer() async throws {
+  @Test("窓に落とされた WACZ は、ページへ渡さず、アプリに渡す") func droppedFilesGoToThePlayer() async throws {
     let player = try await Player(viewerDirectory: viewerDirectory, defaults: try #require(UserDefaults(suiteName: "test-\(UUID().uuidString)")))
     defer { player.server.stop() }
     var dropped: [URL] = []
@@ -31,9 +31,9 @@ import WebKit
     #expect(dropped == [fixture("random-pick")])
   }
 
-  /// WebKit は、人が押したリンクと、頁の script が呼んだ `click()` を分けない（どちらも linkActivated）。
+  /// WebKit は、人が押したリンクと、ページの script が呼んだ `click()` を分けない（どちらも linkActivated）。
   /// この試験の「辿る」も、script の `click()`。
-  @Test("外へのリンクは、辿った時だけ知らせる。頁が読み込みの中で始めた移動は知らせない") func tellsFollowedLinksFromPageNavigations() async throws {
+  @Test("外へのリンクは、辿った時だけ知らせる。ページが読み込みの中で始めた移動は知らせない") func tellsFollowedLinksFromPageNavigations() async throws {
     let outside = try Outside()
     try await outside.start()
     defer { outside.stop() }
@@ -48,7 +48,7 @@ import WebKit
     page.replay.webView.load(URLRequest(url: URL(string: "\(page.replay.origin.string)/")!))
     _ = try await poll(page.replay.webView, "return document.title === 'links' && document.readyState === 'complete' ? { ready: true } : null;")
     for _ in 0..<30 where page.refused.isEmpty { try await Task.sleep(for: .milliseconds(100)) }
-    // 頁が自分で始めた枠の移動: 断るが、人が押した物ではない
+    // ページが自分で始めた枠の移動: 断るが、人が押した物ではない
     #expect(page.refused.map(\.path) == ["/by-frame"])
     #expect(page.refusedByUser.isEmpty)
 

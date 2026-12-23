@@ -66,7 +66,7 @@ func deniedNavigation(url: String, isMainFrame: Bool) throws {
 }
 
 /// 規則が configuration に足された事は、公開の API では読めないので、ここでは見ていない。
-/// 「作ったのに足し忘れる」は、web view を動かす結合の試験（守りを掛けた頁からは外へ 1 本も出ない・
+/// 「作ったのに足し忘れる」は、web view を動かす結合の試験（守りを掛けたページからは外へ 1 本も出ない・
 /// 守りなしの対照では届く）が見る。
 @MainActor @Test("規則が作れれば、規則と WebRTC を消す script を掛けた configuration を返す") func guardedConfiguration() async throws {
   let guarded = try await GuardedConfiguration.make(origin: origin)

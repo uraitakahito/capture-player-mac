@@ -16,7 +16,7 @@ func fixture(_ name: String) -> URL {
   Bundle.module.url(forResource: name, withExtension: "wacz", subdirectory: "Fixtures")!
 }
 
-/// 試験の窓は画面の外に置く。WebKit は頁を「見えていない」と扱い、`requestAnimationFrame` を呼ばない。
+/// 試験の窓は画面の外に置く。WebKit はページを「見えていない」と扱い、`requestAnimationFrame` を呼ばない。
 /// ビューアは再生の枠を開く前にこれを 2 回待つので、試験の時だけ timer で代える（画面の上では要らない）。
 let animationFrameShim = """
   window.requestAnimationFrame = (callback) => setTimeout(() => callback(performance.now()), 16);
@@ -27,7 +27,7 @@ struct Timeout: Error, CustomStringConvertible {
   let description: String
 }
 
-/// 画面の外に置いた縁なしの窓。web view を載せて、頁を動かす。
+/// 画面の外に置いた縁なしの窓。web view を載せて、ページを動かす。
 @MainActor
 final class Stage {
   let window: NSWindow
@@ -48,7 +48,7 @@ final class Stage {
   func close() { window.close() }
 }
 
-/// 頁の中で `body`（async の関数の中身）を繰り返し走らせ、null でない答えが返るまで待つ。
+/// ページの中で `body`（async の関数の中身）を繰り返し走らせ、null でない答えが返るまで待つ。
 @MainActor
 func poll(_ webView: WKWebView, _ body: String, timeout: Duration = .seconds(45)) async throws -> [String: Any] {
   let deadline = ContinuousClock.now + timeout
@@ -66,7 +66,7 @@ func poll(_ webView: WKWebView, _ body: String, timeout: Duration = .seconds(45)
   throw Timeout(description: "待ちきれなかった（\(timeout)）: \(last)")
 }
 
-/// 守りを掛けた再生の頁 1 つ（手元の配信・守り・画面の外の窓）。
+/// 守りを掛けた再生のページ 1 つ（手元の配信・守り・画面の外の窓）。
 @MainActor
 final class GuardedPage {
   let server: ViewerServer
@@ -164,7 +164,7 @@ final class Outside: Sendable {
   }
 }
 
-/// ビューアの代わりに、試しの頁（index.html）と service worker（sw.js）を置いた置き場を作る。
+/// ビューアの代わりに、試しのページ（index.html）と service worker（sw.js）を置いた置き場を作る。
 func temporaryViewer(index: String, serviceWorker: String) throws -> URL {
   let directory = FileManager.default.temporaryDirectory.appendingPathComponent("guard-pages-\(UUID().uuidString)")
   try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

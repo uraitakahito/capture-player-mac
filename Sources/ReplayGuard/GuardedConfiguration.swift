@@ -3,11 +3,11 @@ import WebKit
 
 /// 外への通信を止める規則と、WebRTC の入口を消す script を掛け終えた `WKWebViewConfiguration`。
 ///
-/// 作る道は `make` だけで、規則が作れなかった時は投げる。頁を開く側は、この型を受け取る形にしておけば、
+/// 作る道は `make` だけで、規則が作れなかった時は投げる。ページを開く側は、この型を受け取る形にしておけば、
 /// 「規則と script を掛けずに開く」道が code に残らない。
 ///
 /// ここで掛けるのは、規則と script まで。移動の方針（`NavigationPolicy`）と、新しい窓を作らない事は、
-/// 頁を開く側が web view の delegate で掛ける。
+/// ページを開く側が web view の delegate で掛ける。
 @MainActor
 public struct GuardedConfiguration {
   public let configuration: WKWebViewConfiguration
@@ -35,7 +35,7 @@ public struct GuardedConfiguration {
     }
 
     let configuration = WKWebViewConfiguration()
-    // 頁の data（IndexedDB・cache・cookie）は memory の中だけ。窓を閉じれば消える
+    // ページの data（IndexedDB・cache・cookie）は memory の中だけ。窓を閉じれば消える
     configuration.websiteDataStore = .nonPersistent()
     configuration.userContentController.add(list)
     configuration.userContentController.addUserScript(
@@ -52,6 +52,6 @@ final class RuleStoreDirectory: Sendable {
 }
 
 public enum GuardError: Error, Equatable {
-  /// 外への通信を止める規則が作れなかった。頁を開かない。
+  /// 外への通信を止める規則が作れなかった。ページを開かない。
   case rulesNotCompiled(String)
 }

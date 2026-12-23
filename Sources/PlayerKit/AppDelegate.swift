@@ -226,7 +226,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValid
     }
     submenu("View") { menu in
       // 入: 撮った時の倍率（1）。記録に在る絵を選ぶが、Retina の画面では粗く見える
-      // 切: 画面の倍率（Retina）。くっきり見えるが、倍率で絵を選ぶ頁は絵が欠ける事がある
+      // 切: 画面の倍率（Retina）。くっきり見えるが、倍率で絵を選ぶページは絵が欠ける事がある
       menu.addItem(withTitle: "Show at Capture Scale (1x)", action: #selector(toggleCaptureScale(_:)), keyEquivalent: "").target = self
     }
     submenu("Window") { menu in
