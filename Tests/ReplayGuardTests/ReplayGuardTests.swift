@@ -65,6 +65,9 @@ func deniedNavigation(url: String, isMainFrame: Bool) throws {
   #expect(NavigationPolicy.decide(url: try #require(URL(string: url)), isMainFrame: isMainFrame, origin: origin) == .deny)
 }
 
+/// 規則が configuration に足された事は、公開の API では読めないので、ここでは見ていない。
+/// 「作ったのに足し忘れる」は、web view を動かす結合の試験（守りを掛けた頁からは外へ 1 本も出ない・
+/// 守りなしの対照では届く）が見る。
 @MainActor @Test("規則が作れれば、規則と WebRTC を消す script を掛けた configuration を返す") func guardedConfiguration() async throws {
   let guarded = try await GuardedConfiguration.make(origin: origin)
   #expect(guarded.origin == origin)
@@ -87,4 +90,12 @@ func deniedNavigation(url: String, isMainFrame: Bool) throws {
   ])
 func refusesWithoutRules(rules: String) async {
   await #expect(throws: GuardError.self) { try await GuardedConfiguration.make(origin: origin, rules: rules) }
+}
+
+@MainActor @Test("規則の置き場は、configuration を持っている間は残り、手放すと消える") func ruleStoreLivesWithTheConfiguration() async throws {
+  var guarded: GuardedConfiguration? = try await GuardedConfiguration.make(origin: origin)
+  let directory = try #require(guarded?.ruleStore.url)
+  #expect(FileManager.default.fileExists(atPath: directory.path))
+  guarded = nil
+  #expect(!FileManager.default.fileExists(atPath: directory.path))
 }
