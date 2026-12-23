@@ -1,32 +1,57 @@
 #!/bin/bash
 # capture-player のビューア（build の成果の 6 file）を Viewer/ に取り込む。
 #
-#   scripts/update-viewer.sh <取る元の URL>
-#   例: scripts/update-viewer.sh http://127.0.0.1:8897   （動いている capture-player から）
+#   scripts/update-viewer.sh <tag か、取る元の URL>
+#   例: scripts/update-viewer.sh v0.7.0                  （その tag の GitHub の release に添えた build から）
+#       scripts/update-viewer.sh http://127.0.0.1:8897   （動いている capture-player から）
 #
 # 取った物が「capture-player のその tag の build」だと言えない時は、何も書かずに止まる:
+# - release の束の sha256 が、隣に添えた値と違う（tag で取る時）
+# - release の束の中の file が、ふつうの file でない（tag で取る時）
+# - __version の版が、名指した tag と違う（tag で取る時）
 # - __version の版が vX.Y.Z の形でない（build の時に tag が渡らないと unknown になる）
 # - __version の revision が、capture-player のその tag の commit と違う
 # NOTICE.md が指すソースの在処（tag の URL）は、この照らしに依る。
+# sha256 で分かるのは、壊れずに届いた事だけ（値も同じ release から取る）。誰が build したかは分からない。
 # 作業の木が汚れた build かどうかまでは、版の字からは分からない。
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd)
-from=${1:?usage: scripts/update-viewer.sh <capture-player の URL>}
+from=${1:?usage: scripts/update-viewer.sh <tag（vX.Y.Z）か capture-player の URL>}
 repo=https://github.com/uraitakahito/capture-player
 files=(index.html ui.js sw.js __version SOURCE.txt LICENSE)
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-for f in "${files[@]}"; do
-  curl -fsS --max-time 60 -o "$tmp/$f" "${from%/}/$f"
-done
+if [[ "$from" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+  archive="capture-player-viewer-$from.tar.gz"
+  for f in "$archive" "$archive.sha256"; do
+    curl -fsSL --max-time 60 -o "$tmp/$f" "$repo/releases/download/$from/$f"
+  done
+  (cd "$tmp" && shasum -a 256 -c "$archive.sha256")
+  # 名を挙げて取り出す（1 つでも無ければ tar が落ちる。ほかの物が入っていても出さない）
+  tar -xzf "$tmp/$archive" -C "$tmp" "${files[@]}"
+  for f in "${files[@]}"; do
+    if [[ -L "$tmp/$f" || ! -f "$tmp/$f" ]]; then
+      echo "止めた: 束の中の $f が、ふつうの file でない" >&2
+      exit 1
+    fi
+  done
+else
+  for f in "${files[@]}"; do
+    curl -fsS --max-time 60 -o "$tmp/$f" "${from%/}/$f"
+  done
+fi
 
 field() { sed -n "s/.*\"$1\":\"\([^\"]*\)\".*/\1/p" "$tmp/__version"; }
 version=$(field version)
 revision=$(field revision)
 if [[ ! "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
   echo "止めた: __version の版が tag の形でない: '$version'" >&2
+  exit 1
+fi
+if [[ "$from" == v* && "$version" != "$from" ]]; then
+  echo "止めた: $from を名指したが、__version の版は '$version'" >&2
   exit 1
 fi
 

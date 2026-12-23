@@ -115,7 +115,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValid
         Source: \(source)
 
         Carries the viewer of capture-player\(viewerTag.map { " \($0)" } ?? "") (AGPL-3.0-or-later), a modified version of \
-        ReplayWeb.page and wabac.js by Webrecorder.
+        ReplayWeb.page, wabac.js and wombat by Webrecorder.
         Source: \(viewer)
 
         The license and notices are in the app's Resources (LICENSE, NOTICE.md).
