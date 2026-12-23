@@ -126,7 +126,7 @@ private func frames(_ state: [String: Any]) -> [[String: Any]] { state["frames"]
     #expect(frames(state).first?["images"] as? [String] == ["width-l-1x"])
   }
 
-  /// 対照。画面の倍率が 1 の機械（GitHub の runner など）では、ふつうの窓でも記録に在る絵を選ぶので、見ない。
+  /// 対照。画面の倍率が 1 の機械（Retina でない画面だけの Mac など）では、ふつうの窓でも記録に在る絵を選ぶので、見ない。
   @Test(
     "対照: 画面の倍率のままの窓では、頁が記録に無い絵を求める",
     .enabled(if: (NSScreen.main?.backingScaleFactor ?? 1) > 1, "画面の倍率が 1 の機械では、差が出ない"))
