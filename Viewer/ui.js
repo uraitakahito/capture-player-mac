@@ -2121,7 +2121,7 @@ function*ri(e,t){if(void 0!==e){let i=0;for(const o of e)yield t(o,i++)}}var ni;
         <div class="has-text-centered" style="width: 220px">
           <div style="font-weight: 700; font-size: 1.4rem">capture-player</div>
           <div style="font-size: smaller; margin-bottom: 1em">
-            ${"v0.6.0"} (ReplayWeb.page v${We})
+            ${"v0.6.1"} (ReplayWeb.page v${We})
           </div>
         </div>
 
@@ -2148,7 +2148,7 @@ function*ri(e,t){if(void 0!==e){let i=0;for(const o of e)yield t(o,i++)}}var ni;
 
       <p>
         Full source code of this version is available
-        <a href="${"https://github.com/uraitakahito/capture-player/tree/v0.6.0"}" target="_blank">on GitHub</a>.
+        <a href="${"https://github.com/uraitakahito/capture-player/tree/v0.6.1"}" target="_blank">on GitHub</a>.
         It is free software under the
         <a href="/LICENSE" target="_blank"
           >GNU Affero General Public License v3 or later</a
@@ -3982,10 +3982,12 @@ const bo=Ae(class extends Ie{constructor(){super(...arguments),this.key=te}rende
                       ${e.status}
                     </td>
                     <td class="column col-actions is-1">
+                      <!-- capture-player: 2026-12-23 に改変（CAPTURE-24）。download の属性があると Chrome は要求を
+                        service worker に渡さず、サーバーの 404 で落ちる。属性を外し、service worker の download の出口が
+                        付ける Content-Disposition: attachment で落とす。 -->
                       <a
                         class="dl-button"
                         href="${$t(this.collInfo.replayPrefix,e.url,e.ts)}"
-                        download
                         ><wr-icon
                           title="Download Resource"
                           .svg="${At}"

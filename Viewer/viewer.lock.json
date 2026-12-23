@@ -1,7 +1,7 @@
 {
-  "tag": "v0.6.0",
-  "commit": "fe49c11e20e653588f98713c72e10018dace10df",
-  "source": "https://github.com/uraitakahito/capture-player/tree/v0.6.0",
+  "tag": "v0.6.1",
+  "commit": "7c6277e032bf353c51f7263bc3c1e120542e7fe5",
+  "source": "https://github.com/uraitakahito/capture-player/tree/v0.6.1",
   "replaywebpage": "2.5.0",
   "wabac": "2.27.1"
 }
