@@ -8,6 +8,8 @@ let package = Package(
   platforms: [.macOS("26.0")],
   targets: [
     .target(name: "ViewerServer"),
+    .target(name: "ReplayGuard"),
     .testTarget(name: "ViewerServerTests", dependencies: ["ViewerServer"]),
+    .testTarget(name: "ReplayGuardTests", dependencies: ["ReplayGuard"]),
   ]
 )
