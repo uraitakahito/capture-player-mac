@@ -19,7 +19,8 @@ public final class ReplayView: NSObject, WKNavigationDelegate, WKUIDelegate {
   private let guarded: GuardedConfiguration
 
   /// 方針で断った移動（外への移動・新しい窓・download）。
-  /// `byUser` は、人が押したリンクか（頁が自分で始めた移動は false。知らせを出すのは、人が押した時だけ）。
+  /// `byUser` は、リンクを辿る移動か（人が押したリンクと、頁の script が呼んだ `click()`。WebKit は 2 つを分けない）。
+  /// 頁が読み込みの中で始めた移動（外への枠など）は false。知らせを出すのは、true の時だけ。
   public var onRefused: ((_ url: URL, _ byUser: Bool) -> Void)?
 
   /// 窓に落とされた WACZ。
@@ -100,28 +101,47 @@ public final class ReplayView: NSObject, WKNavigationDelegate, WKUIDelegate {
 final class DropWebView: WKWebView {
   var onDropFiles: (([URL]) -> Void)?
 
+  /// 引かれている物の中の、手元の file。
+  static func files(in pasteboard: NSPasteboard) -> [URL] {
+    pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
+  }
+
   /// 落とされた物の中の、WACZ の file。
   static func waczFiles(in pasteboard: NSPasteboard) -> [URL] {
-    let urls = pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
-    return urls.filter { $0.pathExtension.lowercased() == "wacz" }
+    files(in: pasteboard).filter { $0.pathExtension.lowercased() == "wacz" }
   }
+
+  /// file を含まない drag（頁の中の字や要素の drag & drop）は、そのまま web view に任せる。
+  private func isFileDrag(_ sender: any NSDraggingInfo) -> Bool { !Self.files(in: sender.draggingPasteboard).isEmpty }
 
   override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
-    Self.waczFiles(in: sender.draggingPasteboard).isEmpty ? [] : .copy
+    guard isFileDrag(sender) else { return super.draggingEntered(sender) }
+    return Self.waczFiles(in: sender.draggingPasteboard).isEmpty ? [] : .copy
   }
 
-  override func draggingUpdated(_ sender: any NSDraggingInfo) -> NSDragOperation { draggingEntered(sender) }
+  override func draggingUpdated(_ sender: any NSDraggingInfo) -> NSDragOperation {
+    guard isFileDrag(sender) else { return super.draggingUpdated(sender) }
+    return Self.waczFiles(in: sender.draggingPasteboard).isEmpty ? [] : .copy
+  }
 
-  override func prepareForDragOperation(_ sender: any NSDraggingInfo) -> Bool { !Self.waczFiles(in: sender.draggingPasteboard).isEmpty }
+  override func prepareForDragOperation(_ sender: any NSDraggingInfo) -> Bool {
+    guard isFileDrag(sender) else { return super.prepareForDragOperation(sender) }
+    return !Self.waczFiles(in: sender.draggingPasteboard).isEmpty
+  }
 
   override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
+    guard isFileDrag(sender) else { return super.performDragOperation(sender) }
     let files = Self.waczFiles(in: sender.draggingPasteboard)
     guard !files.isEmpty else { return false }
     onDropFiles?(files)
     return true
   }
 
-  override func concludeDragOperation(_ sender: (any NSDraggingInfo)?) {}
+  override func concludeDragOperation(_ sender: (any NSDraggingInfo)?) {
+    if let sender, !isFileDrag(sender) { super.concludeDragOperation(sender) }
+  }
 
-  override func draggingExited(_ sender: (any NSDraggingInfo)?) {}
+  override func draggingExited(_ sender: (any NSDraggingInfo)?) {
+    if let sender, !isFileDrag(sender) { super.draggingExited(sender) }
+  }
 }

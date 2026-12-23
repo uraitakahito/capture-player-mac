@@ -54,16 +54,30 @@ public final class Player {
   public var showsAtCaptureScale: Bool { defaults.bool(forKey: Self.captureScaleKey) }
 
   /// 倍率の出し方を替え、開いている窓を作り直す（倍率は窓ごとに決まるので、開いたままでは替えられない）。
-  public func setShowsAtCaptureScale(_ on: Bool) async throws {
+  ///
+  /// 新しい窓を先に作り、作れた物だけ古い窓を閉じる。先に閉じると、窓が 1 つの時に、新しい窓ができるまで
+  /// 窓が 0 になり、「最後の窓を閉じたら終わる」アプリが終わってしまう。
+  /// 作れなかった窓（守りが掛からないなど）は、前の倍率のまま残して投げる。1 つも作れなければ、設定も戻す。
+  /// - Parameter rules: 規則の JSON。試験が壊れた規則を渡せるように、引数にしてある。
+  public func setShowsAtCaptureScale(_ on: Bool, rules: String? = nil) async throws {
     guard on != showsAtCaptureScale else { return }
     defaults.set(on, forKey: Self.captureScaleKey)
+    var replaced = 0
+    var failure: (any Error)?
     for old in windows {
-      let frame = old.window.frame
-      let wasVisible = old.window.isVisible
-      old.window.close()
-      let new = try await open(old.file)
-      new.window.setFrame(frame, display: false)
-      if wasVisible { new.show() }
+      do {
+        let new = try await open(old.file, rules: rules)
+        new.window.setFrame(old.window.frame, display: false)
+        if old.window.isVisible { new.show() }
+        old.window.close()
+        replaced += 1
+      } catch {
+        failure = failure ?? error
+      }
+    }
+    if let failure {
+      if replaced == 0 { defaults.set(!on, forKey: Self.captureScaleKey) }
+      throw failure
     }
   }
 

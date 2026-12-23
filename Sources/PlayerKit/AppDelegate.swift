@@ -28,8 +28,9 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValid
       started = true
       let files = pending
       pending = []
-      if files.isEmpty { showWelcome() }
       for file in files { await open(file) }
+      // 渡された file が 1 つも開けなかった時も、窓の無いアプリを残さない
+      if player?.windows.isEmpty ?? true { showWelcome() }
       NSApp.activate()
     }
   }
@@ -108,7 +109,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValid
     let viewer = "https://github.com/uraitakahito/capture-player" + (viewerTag.map { "/tree/\($0)" } ?? "")
     let text = NSMutableAttributedString(
       string: """
-        Replays BrowserHive WACZ files without connecting to the network.
+        Replays BrowserHive WACZ files. The replay is kept from connecting to the network.
 
         Free software under the GNU Affero General Public License, version 3 or later. There is NO WARRANTY.
         Source: \(source)
@@ -176,7 +177,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValid
       contentRect: NSRect(x: 0, y: 0, width: 460, height: 200), styleMask: [.titled, .closable], backing: .buffered, defer: false)
     window.title = Self.appName
     window.isReleasedWhenClosed = false
-    let label = NSTextField(wrappingLabelWithString: "Open a BrowserHive WACZ file to replay it. Nothing is sent to the network.")
+    let label = NSTextField(wrappingLabelWithString: "Open a BrowserHive WACZ file to replay it. The replay is kept from reaching the network.")
     label.alignment = .center
     let button = NSButton(title: "Open WACZ…", target: self, action: #selector(openDocument(_:)))
     button.keyEquivalent = "\r"
