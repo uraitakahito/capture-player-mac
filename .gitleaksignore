@@ -1,0 +1,4 @@
+# Viewer/sw.js（capture-player の build の写し）の中の、PEM の見出しの名の定数
+# （@peculiar/x509 の `PrivateKeyTag="PRIVATE KEY"`）。鍵ではない。
+# ビューアを取り込み直して行が動いたら、gitleaks の出す Fingerprint に合わせて直す。
+Viewer/sw.js:generic-api-key:118

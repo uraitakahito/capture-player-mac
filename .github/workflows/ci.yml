@@ -23,6 +23,10 @@ jobs:
       - name: Swift version
         run: swift --version
 
+      # Viewer/ is still the copy that was taken from capture-player.
+      - name: Viewer files
+        run: scripts/check-viewer.sh
+
       - name: Build
         run: swift build
 

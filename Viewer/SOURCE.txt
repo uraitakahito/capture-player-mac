@@ -1,0 +1,4 @@
+capture-player v0.6.0 (fe49c11)
+license: AGPL-3.0-or-later
+source: https://github.com/uraitakahito/capture-player/tree/v0.6.0
+based on: replayweb.page 2.5.0 and wabac.js 2.27.1 by Webrecorder (modified; see NOTICE.md)
