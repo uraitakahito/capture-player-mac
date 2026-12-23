@@ -64,10 +64,11 @@ any of them:
   server, `blob:` URLs of that origin, `data:` and `about:`. If the rules cannot be compiled, the archive
   is not opened.
 - **Navigation.** The window can only go to the app's own server. Frames can also go to `about:`, `data:`
-  and `blob:` of that origin. New windows are not created and downloads are refused. A link you click that
-  leaves the archive is not opened; the app shows its address so that you can copy it.
+  and `blob:` of that origin. New windows are not created and downloads are refused. A link that leaves
+  the archive is not opened; when one is followed (by a click, or by a script's `click()`), the app
+  shows its address so that you can copy it.
 - **WebRTC.** Content rules do not stop WebRTC, and `WKWebView` has no setting that does. A script that
-  runs before the page's own, in every frame, removes `RTCPeerConnection` and its relatives.
+  runs before the page's own, in the page and its frames, removes `RTCPeerConnection` and its relatives.
 - **The server.** It listens on `127.0.0.1` only, answers `GET` and `HEAD` only, refuses a request whose
   `Host` is not its own, and serves an opened file only under a path with a random token.
 - **Nothing kept.** The page's data (IndexedDB, caches, cookies) lives in memory and goes with the window.
@@ -80,8 +81,9 @@ same page in an unguarded web view is the control, and there everything arrives.
 
 - What was counted is TCP requests and UDP datagrams arriving at that listener. Name lookups were not
   observed: whether the host names of a replayed page reach your resolver is not known.
-- The WebRTC layer is a script in the page. It was seen to hold in the page, in frames it loads and in
-  empty frames it creates. It does not run in workers (`RTCPeerConnection` is offered to windows only).
+- The WebRTC layer is a script in the page. It was seen to hold in the page, in frames it loads, in
+  empty frames it creates, and in `data:`, `blob:` and `srcdoc` frames (macOS 27.3). It does not run in
+  workers (`RTCPeerConnection` is offered to windows only).
 - The app is not sandboxed.
 - Pages are rendered by WebKit, not by the Chrome that captured them, so a page can look different from
   the same archive in capture-player in Chrome.

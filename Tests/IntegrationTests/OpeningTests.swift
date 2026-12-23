@@ -31,7 +31,9 @@ import WebKit
     #expect(dropped == [fixture("random-pick")])
   }
 
-  @Test("外へのリンクは、人が押した時だけ「人が押した」と知らせる。頁が自分で始めた移動は知らせない") func tellsUserClicksFromPageNavigations() async throws {
+  /// WebKit は、人が押したリンクと、頁の script が呼んだ `click()` を分けない（どちらも linkActivated）。
+  /// この試験の「辿る」も、script の `click()`。
+  @Test("外へのリンクは、辿った時だけ知らせる。頁が読み込みの中で始めた移動は知らせない") func tellsFollowedLinksFromPageNavigations() async throws {
     let outside = try Outside()
     try await outside.start()
     defer { outside.stop() }
