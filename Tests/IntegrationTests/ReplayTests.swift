@@ -1,0 +1,123 @@
+import Foundation
+import Testing
+import WebKit
+
+@testable import PlayerKit
+
+/// ビューアの画面の字・再生の枠の中の値・署名の照合の結果を読む。再生の枠が読み終えて 2 秒たってから返す。
+private let replayState = """
+  const text = [], frames = [];
+  let bar = null, elements = [];
+  const walk = (root) => {
+    for (const el of root.querySelectorAll('*')) {
+      if (el.tagName === 'IFRAME' || el.tagName === 'FRAME') elements.push(el);
+      if (el.id === 'capture-bar') bar = el.textContent.replace(/\\s+/g, ' ').trim();
+      if (el.shadowRoot) walk(el.shadowRoot);
+    }
+    text.push(root.textContent ?? '');
+  };
+  walk(document);
+  const visit = (frame) => {
+    try {
+      const w = frame.contentWindow, d = w.document;
+      frames.push({ href: w.location.href, ready: d.readyState, title: d.title, text: (d.body?.innerText ?? '').replace(/\\s+/g, ' '),
+        webrtc: typeof w.RTCPeerConnection });
+      for (const child of d.querySelectorAll('iframe,frame')) visit(child);
+    } catch (error) { frames.push({ error: String(error) }); }
+  };
+  for (const frame of elements) visit(frame);
+  const top = frames.find((f) => /mp_\\//.test(f.href ?? ''));
+  if (top?.ready !== 'complete') return null;
+  window.__settled ??= Date.now();
+  if (Date.now() - window.__settled < 2000) return null;
+  let signature = null;
+  for (const info of await indexedDB.databases()) {
+    if (!info.name?.startsWith('db:')) continue;
+    const db = await new Promise((ok, ng) => { const q = indexedDB.open(info.name); q.onsuccess = () => ok(q.result); q.onerror = () => ng(q.error); });
+    if (!db.objectStoreNames.contains('verification')) continue;
+    const rows = await new Promise((ok) => { const q = db.transaction('verification').objectStore('verification').getAll(); q.onsuccess = () => ok(q.result); });
+    signature = rows.find((row) => row.id === 'signature')?.matched ?? null;
+  }
+  return { bar, frames, signature, ui: text.join(' ').replace(/\\s+/g, ' ') };
+  """
+
+/// 見本を開いて、再生の頁（記録の URL と時刻）を出す。
+@MainActor
+private func replay(_ name: String, url: String, timestamp: String) async throws -> (page: GuardedPage, state: [String: Any]) {
+  let page = try await GuardedPage()
+  var fragment = URLComponents()
+  fragment.queryItems = [
+    URLQueryItem(name: "view", value: "replay"), URLQueryItem(name: "url", value: url), URLQueryItem(name: "ts", value: timestamp),
+  ]
+  var address = URLComponents(string: page.replay.origin.string + "/")!
+  address.queryItems = [URLQueryItem(name: "source", value: page.server.open(fixture(name)))]
+  address.percentEncodedFragment = fragment.percentEncodedQuery
+  page.replay.webView.load(URLRequest(url: address.url!))
+  do {
+    return (page, try await poll(page.replay.webView, replayState))
+  } catch {
+    page.close()
+    throw error
+  }
+}
+
+private func frames(_ state: [String: Any]) -> [[String: Any]] { state["frames"] as? [[String: Any]] ?? [] }
+
+/// 期待は capture-player の e2e（Chrome）と同じ物。ビューアを取り込み直した時に、WebKit で壊れた所がここで分かる。
+@MainActor @Suite("見本の WACZ の再生", .serialized) struct ReplayTests {
+  @Test("記録した頁が出て、署名の無い WACZ は not signed と出る") func replaysRecordedPage() async throws {
+    let (page, state) = try await replay(
+      "viewport-picture-width", url: "http://127.0.0.1:19461/viewport/picture-width", timestamp: "20261114120025")
+    defer { page.close() }
+    let top = try #require(frames(state).first)
+    #expect(top["title"] as? String == "picture-width")
+    #expect((top["href"] as? String ?? "").hasPrefix(page.replay.origin.string + "/w/"))
+    #expect((state["bar"] as? String ?? "").contains("Capture window 1280×800 · DPR 1"))
+    #expect((state["ui"] as? String ?? "").contains("not signed"))
+    #expect(page.refused.isEmpty)
+  }
+
+  @Test("DER の署名を照合でき、1 ビット変えた署名は落ちる") func verifiesSignature() async throws {
+    let url = "http://capture-fixtures.capture-ledger:8080/plain-html"
+    let (signed, good) = try await replay("signed-der", url: url, timestamp: "20261110190700")
+    defer { signed.close() }
+    #expect(good["signature"] as? Bool == true)
+    let (tampered, bad) = try await replay("signed-tampered", url: url, timestamp: "20261110190700")
+    defer { tampered.close() }
+    #expect(bad["signature"] as? Bool == false)
+    #expect((bad["ui"] as? String ?? "").contains("0 hashes verified, 2 invalid"))
+  }
+
+  @Test("記録した乱数で、撮った時に選んだ物を選ぶ") func replaysRecordedRandom() async throws {
+    let (page, state) = try await replay(
+      "random-pick", url: "http://capture-fixtures-1-a.browserhive:8080/random/pick", timestamp: "20261114084731")
+    defer { page.close() }
+    #expect(frames(state).first?["title"] as? String == "pick 960463")
+    #expect((state["ui"] as? String ?? "").contains("Random: recorded values"))
+  }
+
+  @Test("写しの中の枠を、子の写しで開く") func opensFrameSnapshots() async throws {
+    let (page, state) = try await replay(
+      "frame-snapshots", url: "urn:browserhive:snapshot:after-behaviors:http://127.0.0.1:19471/portrait/", timestamp: "20261114204705")
+    defer { page.close() }
+    let texts = frames(state).compactMap { $0["text"] as? String }
+    #expect(texts.contains { $0.contains("menu snapshot marker") })
+    #expect(texts.contains { $0.contains("frame snapshot marker") })
+    #expect(frames(state).filter { ($0["href"] as? String ?? "").contains("urn:browserhive:frame-snapshot:") }.count == 2)
+  }
+
+  @Test("本文を残さなかった文書は、空の頁でなく知らせを出す") func showsTruncatedNotice() async throws {
+    let (page, state) = try await replay(
+      "truncated-document", url: "http://capture-fixtures-2-a.browserhive:8080/redirect-target", timestamp: "20261111141833")
+    defer { page.close() }
+    #expect((frames(state).first?["text"] as? String ?? "").contains("The archive did not keep the body of this document."))
+  }
+
+  @Test("再生の枠と、その中の枠に、WebRTC の入口が無い") func replayFramesHaveNoWebRTC() async throws {
+    let (page, state) = try await replay(
+      "frame-snapshots", url: "urn:browserhive:snapshot:after-behaviors:http://127.0.0.1:19471/portrait/", timestamp: "20261114204705")
+    defer { page.close() }
+    #expect(frames(state).count == 3)
+    #expect(frames(state).allSatisfy { $0["webrtc"] as? String == "undefined" })
+  }
+}
