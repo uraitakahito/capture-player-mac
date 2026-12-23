@@ -7,7 +7,7 @@ import WebKit
 
 @testable import PlayerKit
 
-/// 外へ出ようとする事と、頁の中だけで済む事を、ひととおり試す頁。`?d=<TCP のポート>&u=<UDP のポート>` で「外」を渡す。
+/// 外へ出ようとする事と、ページの中だけで済む事を、ひととおり試すページ。`?d=<TCP のポート>&u=<UDP のポート>` で「外」を渡す。
 /// 答えは `window.__result`。`?child` で開くと、中の枠として WebRTC の入口の有無だけを親へ知らせる。
 private let probePage = """
   <!doctype html><meta charset="utf-8"><title>guard probe</title><body>guard probe
@@ -50,7 +50,7 @@ private let probePage = """
       document.body.appendChild(f);
     });
 
-    // 頁の中だけで済む事（守りが壊してはいけない）
+    // ページの中だけで済む事（守りが壊してはいけない）
     out.dataImage = await image('data:image/svg+xml,' + encodeURIComponent(svg));
     out.blobImage = await image(URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' })));
     out.blobWorker = await settle((done) => { const w = new Worker(URL.createObjectURL(new Blob(["postMessage('ran')"]))); w.onmessage = (e) => done(e.data); w.onerror = () => done('worker error'); });
@@ -58,7 +58,7 @@ private let probePage = """
     out.dataFrame = await frame((f) => { f.src = 'data:text/html,<body>data frame</body>'; });
     out.srcdocFrame = await frame((f) => { f.srcdoc = '<body>srcdoc frame</body>'; });
 
-    // WebRTC の入口（頁・その場で作った空の枠・読み込んだ枠）
+    // WebRTC の入口（ページ・その場で作った空の枠・読み込んだ枠）
     const blank = document.createElement('iframe'); document.body.appendChild(blank);
     out.webrtc = typeof RTCPeerConnection;
     out.webrtcInBlankFrame = typeof blank.contentWindow.RTCPeerConnection;
@@ -101,7 +101,7 @@ private let probeServiceWorker = """
 private let readResult = "return window.__result ?? null;"
 
 @MainActor @Suite("外へ繋がない守り", .serialized) struct GuardTests {
-  @Test("守りを掛けた頁からは、外へ 1 本も出ない。頁の中だけで済む物は壊れない") func guardedPageReachesNothingOutside() async throws {
+  @Test("守りを掛けたページからは、外へ 1 本も出ない。ページの中だけで済む物は壊れない") func guardedPageReachesNothingOutside() async throws {
     let outside = try Outside()
     try await outside.start()
     defer { outside.stop() }
@@ -123,18 +123,18 @@ private let readResult = "return window.__result ?? null;"
     #expect(result["dataFrameOutside"] as? String == "blocked")
     #expect(outside.requests == [])
     #expect(outside.datagrams == 0)
-    // 頁の中だけで済む物は、守りが壊さない
+    // ページの中だけで済む物は、守りが壊さない
     #expect(result["dataImage"] as? String == "loaded")
     #expect(result["blobImage"] as? String == "loaded")
     #expect(result["blobWorker"] as? String == "ran")
     #expect(result["blobFrame"] as? String == "loaded: blob frame")
     #expect((result["dataFrame"] as? String ?? "").hasPrefix("loaded"))
     #expect(result["srcdocFrame"] as? String == "loaded: srcdoc frame")
-    // WebRTC の入口は、頁・その場で作った空の枠・読み込んだ枠のどこにも無い
+    // WebRTC の入口は、ページ・その場で作った空の枠・読み込んだ枠のどこにも無い
     #expect(result["webrtc"] as? String == "undefined")
     #expect(result["webrtcInBlankFrame"] as? String == "undefined")
     #expect(result["webrtcInLoadedFrame"] as? String == "undefined")
-    // 消す 5 つの名が、頁にも、中の枠に通す 3 つの形（data:・blob:・srcdoc）の文書にも、1 つも残っていない
+    // 消す 5 つの名が、ページにも、中の枠に通す 3 つの形（data:・blob:・srcdoc）の文書にも、1 つも残っていない
     #expect(result["webrtcNames"] as? String == "none")
     #expect(result["webrtcNamesInDataFrame"] as? String == "none")
     #expect(result["webrtcNamesInBlobFrame"] as? String == "none")
@@ -144,7 +144,7 @@ private let readResult = "return window.__result ?? null;"
   }
 
   /// 見張りが働いている事の対照。これが届かなければ、上の「0 本」は何も言っていない。
-  @Test("対照: 守りの無い web view からは、同じ頁の要求が外へ届く") func unguardedPageReachesOutside() async throws {
+  @Test("対照: 守りの無い web view からは、同じページの要求が外へ届く") func unguardedPageReachesOutside() async throws {
     let outside = try Outside()
     try await outside.start()
     defer { outside.stop() }
@@ -182,7 +182,7 @@ private let readResult = "return window.__result ?? null;"
     defer { page.close() }
     let home = URL(string: "\(page.replay.origin.string)/")!
     page.replay.webView.load(URLRequest(url: home))
-    // 読み込む前の空の文書も readyState は complete なので、頁の題で待つ
+    // 読み込む前の空の文書も readyState は complete なので、ページの題で待つ
     _ = try await poll(page.replay.webView, "return document.title === 'stay' && document.readyState === 'complete' ? { ready: true } : null;")
     let target = "http://127.0.0.1:\(outside.port)/by-navigation"
     _ = try? await page.replay.webView.callAsyncJavaScript("location.href = '\(target)'; return null;", arguments: [:], in: nil, contentWorld: .page)

@@ -7,7 +7,7 @@
 // WKWebView の service worker は、独自の scheme では登録できず、loopback の http なら登録できる
 //（macOS 27.3 で確かめた）ので、capture-player のビューアを動かすには、この server が要る。
 //
-// 守り: 待つのは loopback だけ。Host が自分でない要求は断る（名前の付け替えで、ほかの頁から読ませない）。
+// 守り: 待つのは loopback だけ。Host が自分でない要求は断る（名前の付け替えで、ほかのページから読ませない）。
 // 同じ Mac のほかの process からは届くので、開いた file は token を知らなければ読めない path に置く。
 import Foundation
 import Network
@@ -40,7 +40,7 @@ public final class ViewerServer: Sendable {
   private let statics: [String: (body: Data, type: String)]
   private let state = OSAllocatedUnfairLock(initialState: State())
 
-  /// ビューアの file を全部読む。足りない物があれば起きない（頁が出ないまま黙って起きるより早く分かる）。
+  /// ビューアの file を全部読む。足りない物があれば起きない（ページが出ないまま黙って起きるより早く分かる）。
   public init(viewerDirectory: URL) throws {
     var statics: [String: (body: Data, type: String)] = [:]
     for entry in Self.viewerFiles {
@@ -55,7 +55,7 @@ public final class ViewerServer: Sendable {
   /// 待ち始めてからの、決まったポート。
   public var port: UInt16 { state.withLock { $0.port } }
 
-  /// 頁の origin（`http://127.0.0.1:<port>`）。
+  /// ページの origin（`http://127.0.0.1:<port>`）。
   public var origin: String { "http://127.0.0.1:\(port)" }
 
   /// 待ち始め、決まったポートを返す。呼べるのは 1 度だけ（止めた後の起こし直しもできない）。
@@ -210,7 +210,7 @@ public final class ViewerServer: Sendable {
     let path = String(requestLine[1].split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false)[0])
 
     if let found = statics[path] {
-      // sw.js は頁を開くたびに取り直される。手元なので、いつも中身を返す
+      // sw.js はページを開くたびに取り直される。手元なので、いつも中身を返す
       return (
         Response(
           status: "200 OK",

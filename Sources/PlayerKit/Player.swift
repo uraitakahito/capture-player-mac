@@ -50,7 +50,7 @@ public final class Player {
   }
 
   /// 撮った時の倍率（1）で出すか。false なら、画面の倍率（Retina）のまま出す。
-  /// Retina のままでは字はくっきり出るが、倍率で絵を選ぶ頁は、記録に無い絵を求めて欠ける事がある。
+  /// Retina のままでは字はくっきり出るが、倍率で絵を選ぶページは、記録に無い絵を求めて欠ける事がある。
   public var showsAtCaptureScale: Bool { defaults.bool(forKey: Self.captureScaleKey) }
 
   /// 倍率の出し方を替え、開いている窓を作り直す（倍率は窓ごとに決まるので、開いたままでは替えられない）。

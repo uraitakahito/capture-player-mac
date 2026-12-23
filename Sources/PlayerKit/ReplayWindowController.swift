@@ -1,10 +1,10 @@
 import AppKit
 import ReplayGuard
 
-/// 倍率を 1 と答える窓。中の WKWebView は、Retina の画面でも倍率 1 の頁として振る舞う。
+/// 倍率を 1 と答える窓。中の WKWebView は、Retina の画面でも倍率 1 のページとして振る舞う。
 ///
-/// BrowserHive は、既定では倍率 1 の窓で撮る。頁が倍率で絵を選ぶ時（`srcset`・`<picture>`・`image-set()`）、
-/// 記録に在るのは倍率 1 の絵だけなので、Retina の窓のままでは、頁が倍率 2 の絵を求めて欠ける。
+/// BrowserHive は、既定では倍率 1 の窓で撮る。ページが倍率で絵を選ぶ時（`srcset`・`<picture>`・`image-set()`）、
+/// 記録に在るのは倍率 1 の絵だけなので、Retina の窓のままでは、ページが倍率 2 の絵を求めて欠ける。
 /// capture-player のビューアは CSS の `zoom` で倍率を見せかけるが、これは WebKit では効かない（macOS 27.3 で確かめた）。
 ///
 /// WebKit が窓の `backingScaleFactor` を読む事に頼っている。Apple が文書で約束した振る舞いではないので、
