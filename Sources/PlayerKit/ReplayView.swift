@@ -15,12 +15,15 @@ let log = Logger(subsystem: "io.github.uraitakahito.capture-player-mac", categor
 public final class ReplayView: NSObject, WKNavigationDelegate, WKUIDelegate {
   public let webView: WKWebView
   public let origin: ReplayOrigin
+  /// 規則の置き場を、web view と同じだけ生かす（`GuardedConfiguration` が持っている）
+  private let guarded: GuardedConfiguration
 
   /// 方針で断った移動（外への移動・新しい窓・download）。
   public var onRefused: ((URL) -> Void)?
 
   public init(guarded: GuardedConfiguration, frame: NSRect = .zero) {
     origin = guarded.origin
+    self.guarded = guarded
     webView = WKWebView(frame: frame, configuration: guarded.configuration)
     super.init()
     webView.navigationDelegate = self
