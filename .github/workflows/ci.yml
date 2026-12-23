@@ -1,0 +1,30 @@
+# Builds the package and runs its tests on GitHub's macOS runner.
+#
+# The app supports macOS 27. GitHub has no macOS 27 runner yet, so the package's
+# minimum is macOS 26 (Package.swift) and the tests run there; the app bundle's own
+# minimum (LSMinimumSystemVersion) stays 27.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Swift version
+        run: swift --version
+
+      - name: Build
+        run: swift build
+
+      - name: Test
+        run: swift test

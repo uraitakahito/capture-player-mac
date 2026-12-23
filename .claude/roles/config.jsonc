@@ -1,12 +1,26 @@
 // roster（uraitakahito/roster）のメンバーが push するときの設定。書いていない欄は既定のまま。
 {
   // roster push が、push の前に流す確かめ。
+  // CI（ci.yml）と同じ build と試験に、手元だけの書式の検査を足した物。書式の検査を CI に入れないのは、
+  // swift-format の版で直し方が変わるため（手元は Command Line Tools の Swift、CI は runner の Xcode の Swift）。
   "push": {
     "checks": [
       {
         // 行末の空白・衝突の印が、どの file にも残っていないこと（空の木と HEAD の差で見る）
         "name": "whitespace",
         "run": ["git", "diff", "--check", "4b825dc642cb6eb9a060e54bf8d69288fbee4904", "HEAD"],
+      },
+      {
+        "name": "format",
+        "run": ["swift", "format", "lint", "--strict", "--recursive", "Package.swift", "Sources", "Tests"],
+      },
+      {
+        "name": "build",
+        "run": ["swift", "build"],
+      },
+      {
+        "name": "test",
+        "run": ["swift", "test"],
       },
     ],
   },
