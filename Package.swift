@@ -9,7 +9,11 @@ let package = Package(
   targets: [
     .target(name: "ViewerServer"),
     .target(name: "ReplayGuard"),
+    .target(name: "PlayerKit", dependencies: ["ViewerServer", "ReplayGuard"]),
+    .executableTarget(name: "CapturePlayerMac", dependencies: ["PlayerKit"]),
     .testTarget(name: "ViewerServerTests", dependencies: ["ViewerServer"]),
     .testTarget(name: "ReplayGuardTests", dependencies: ["ReplayGuard"]),
+    .testTarget(
+      name: "IntegrationTests", dependencies: ["PlayerKit", "ReplayGuard", "ViewerServer"], resources: [.copy("Fixtures")]),
   ]
 )

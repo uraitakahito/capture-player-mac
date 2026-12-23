@@ -1,0 +1,135 @@
+import AppKit
+import ReplayGuard
+import UniformTypeIdentifiers
+
+/// アプリの入口。menu を作り、手元の配信を起こし、開く file を窓にする。
+@MainActor
+public final class AppDelegate: NSObject, NSApplicationDelegate {
+  public static let appName = "Capture Player for Mac"
+
+  private var player: Player?
+  /// 手元の配信が起きる前に届いた file（Finder からの起動は、起動の途中で file を渡してくる）
+  private var pending: [URL] = []
+  private var started = false
+  private var welcome: NSWindow?
+
+  public override init() { super.init() }
+
+  public func applicationDidFinishLaunching(_ notification: Notification) {
+    NSApp.mainMenu = makeMainMenu()
+    Task {
+      do {
+        player = try await Player(viewerDirectory: Player.defaultViewerDirectory())
+      } catch {
+        fail("The viewer could not be started.", detail: "\(error)")
+        return NSApp.terminate(nil)
+      }
+      started = true
+      let files = pending
+      pending = []
+      if files.isEmpty { showWelcome() }
+      for file in files { await open(file) }
+      NSApp.activate()
+    }
+  }
+
+  public func application(_ application: NSApplication, open urls: [URL]) {
+    for url in urls where url.isFileURL {
+      if started { Task { await open(url) } } else { pending.append(url) }
+    }
+  }
+
+  public func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+
+  public func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool { true }
+
+  // MARK: - 開く
+
+  @objc public func openDocument(_ sender: Any?) {
+    let panel = NSOpenPanel()
+    panel.allowsMultipleSelection = true
+    panel.canChooseDirectories = false
+    if let wacz = UTType(filenameExtension: "wacz") { panel.allowedContentTypes = [wacz] }
+    guard panel.runModal() == .OK else { return }
+    Task { for url in panel.urls { await open(url) } }
+  }
+
+  /// WACZ を新しい窓で開く。守りが掛けられなければ、開かずに知らせる。
+  public func open(_ file: URL) async {
+    guard let player else { return }
+    do {
+      try await player.open(file).show()
+      welcome?.close()
+    } catch let error as GuardError {
+      fail(
+        "\(file.lastPathComponent) was not opened.",
+        detail: "The rules that keep the replay from reaching the network could not be set up, so the file was not opened. (\(error))")
+    } catch {
+      fail("\(file.lastPathComponent) could not be opened.", detail: "\(error)")
+    }
+  }
+
+  private func fail(_ message: String, detail: String) {
+    let alert = NSAlert()
+    alert.alertStyle = .warning
+    alert.messageText = message
+    alert.informativeText = detail
+    alert.runModal()
+  }
+
+  // MARK: - 何も開いていない時の窓
+
+  private func showWelcome() {
+    let window = NSWindow(
+      contentRect: NSRect(x: 0, y: 0, width: 460, height: 200), styleMask: [.titled, .closable], backing: .buffered, defer: false)
+    window.title = Self.appName
+    window.isReleasedWhenClosed = false
+    let label = NSTextField(wrappingLabelWithString: "Open a BrowserHive WACZ file to replay it. Nothing is sent to the network.")
+    label.alignment = .center
+    let button = NSButton(title: "Open WACZ…", target: self, action: #selector(openDocument(_:)))
+    button.keyEquivalent = "\r"
+    let stack = NSStackView(views: [label, button])
+    stack.orientation = .vertical
+    stack.spacing = 18
+    stack.edgeInsets = NSEdgeInsets(top: 32, left: 32, bottom: 32, right: 32)
+    window.contentView = stack
+    window.center()
+    window.makeKeyAndOrderFront(nil)
+    welcome = window
+  }
+
+  // MARK: - menu
+
+  private func makeMainMenu() -> NSMenu {
+    let main = NSMenu()
+    func submenu(_ title: String, _ build: (NSMenu) -> Void) {
+      let item = NSMenuItem()
+      let menu = NSMenu(title: title)
+      build(menu)
+      item.submenu = menu
+      main.addItem(item)
+    }
+    submenu(Self.appName) { menu in
+      menu.addItem(withTitle: "About \(Self.appName)", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+      menu.addItem(.separator())
+      menu.addItem(withTitle: "Hide \(Self.appName)", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+      menu.addItem(withTitle: "Quit \(Self.appName)", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+    }
+    submenu("File") { menu in
+      menu.addItem(withTitle: "Open…", action: #selector(openDocument(_:)), keyEquivalent: "o").target = self
+      menu.addItem(.separator())
+      menu.addItem(withTitle: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+    }
+    submenu("Edit") { menu in
+      menu.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+      menu.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+      menu.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+    }
+    submenu("Window") { menu in
+      menu.addItem(withTitle: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
+      menu.addItem(withTitle: "Zoom", action: #selector(NSWindow.performZoom(_:)), keyEquivalent: "")
+      NSApp.windowsMenu = menu
+    }
+    return main
+  }
+}
