@@ -15,6 +15,9 @@ public final class Player {
 
   public let server: ViewerServer
   public private(set) var windows: [ReplayWindowController] = []
+
+  /// 窓に落とされた WACZ（アプリが、新しい窓で開く）
+  public var onDropFiles: (([URL]) -> Void)?
   private let defaults: UserDefaults
 
   /// 手元の配信を起こす。
@@ -38,6 +41,8 @@ public final class Player {
       self?.server.close(path: path)
       self?.windows.removeAll { $0 === controller }
     }
+    controller.replay.onDropFiles = { [weak self] files in self?.onDropFiles?(files) }
+    controller.replay.onRefused = { [weak controller] url, byUser in if byUser { controller?.showRefused(url) } }
     windows.append(controller)
     log.notice("opened a window for \(file.lastPathComponent); \(self.windows.count, privacy: .public) open")
     controller.replay.open(sourcePath: path)

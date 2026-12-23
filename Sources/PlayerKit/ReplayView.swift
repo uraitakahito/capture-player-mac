@@ -17,11 +17,18 @@ public final class ReplayView: NSObject, WKNavigationDelegate, WKUIDelegate {
   public let origin: ReplayOrigin
 
   /// 方針で断った移動（外への移動・新しい窓・download）。
-  public var onRefused: ((URL) -> Void)?
+  /// `byUser` は、人が押したリンクか（頁が自分で始めた移動は false。知らせを出すのは、人が押した時だけ）。
+  public var onRefused: ((_ url: URL, _ byUser: Bool) -> Void)?
+
+  /// 窓に落とされた WACZ。
+  public var onDropFiles: (([URL]) -> Void)? {
+    get { (webView as? DropWebView)?.onDropFiles }
+    set { (webView as? DropWebView)?.onDropFiles = newValue }
+  }
 
   public init(guarded: GuardedConfiguration, frame: NSRect = .zero) {
     origin = guarded.origin
-    webView = WKWebView(frame: frame, configuration: guarded.configuration)
+    webView = DropWebView(frame: frame, configuration: guarded.configuration)
     super.init()
     webView.navigationDelegate = self
     webView.uiDelegate = self
@@ -48,7 +55,7 @@ public final class ReplayView: NSObject, WKNavigationDelegate, WKUIDelegate {
       && NavigationPolicy.decide(url: url, isMainFrame: isMainFrame, origin: origin) == .allow
     if !allowed {
       log.notice("refused a navigation to \(url.scheme ?? "?", privacy: .public)://… (\(url.absoluteString))")
-      onRefused?(url)
+      onRefused?(url, action.navigationType == .linkActivated)
     }
     decisionHandler(allowed ? .allow : .cancel)
   }
@@ -58,7 +65,7 @@ public final class ReplayView: NSObject, WKNavigationDelegate, WKUIDelegate {
     decisionHandler: @escaping @MainActor (WKNavigationResponsePolicy) -> Void
   ) {
     // 出せない型の応答は download になる。落とす先を決める部品は無いので、断る
-    if !response.canShowMIMEType, let url = response.response.url { onRefused?(url) }
+    if !response.canShowMIMEType, let url = response.response.url { onRefused?(url, false) }
     decisionHandler(response.canShowMIMEType ? .allow : .cancel)
   }
 
@@ -77,7 +84,41 @@ public final class ReplayView: NSObject, WKNavigationDelegate, WKUIDelegate {
     _ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for action: WKNavigationAction,
     windowFeatures: WKWindowFeatures
   ) -> WKWebView? {
-    if let url = action.request.url { onRefused?(url) }
+    // 人の操作でない window.open は、WebKit が先に断るので、ここへは来ない
+    if let url = action.request.url { onRefused?(url, true) }
     return nil
   }
+}
+
+/// file を落とされた時に、頁へ渡さず、WACZ だけをアプリに渡す web view。
+///
+/// `WKWebView` は、落とされた file を頁に渡す（頁が読める）。再生している頁に手元の file を読ませないように、
+/// 落とされた物は、ここで受け切る。WACZ（拡張子が `.wacz`）なら新しい窓で開き、ほかは受け取らない。
+final class DropWebView: WKWebView {
+  var onDropFiles: (([URL]) -> Void)?
+
+  /// 落とされた物の中の、WACZ の file。
+  static func waczFiles(in pasteboard: NSPasteboard) -> [URL] {
+    let urls = pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
+    return urls.filter { $0.pathExtension.lowercased() == "wacz" }
+  }
+
+  override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
+    Self.waczFiles(in: sender.draggingPasteboard).isEmpty ? [] : .copy
+  }
+
+  override func draggingUpdated(_ sender: any NSDraggingInfo) -> NSDragOperation { draggingEntered(sender) }
+
+  override func prepareForDragOperation(_ sender: any NSDraggingInfo) -> Bool { !Self.waczFiles(in: sender.draggingPasteboard).isEmpty }
+
+  override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
+    let files = Self.waczFiles(in: sender.draggingPasteboard)
+    guard !files.isEmpty else { return false }
+    onDropFiles?(files)
+    return true
+  }
+
+  override func concludeDragOperation(_ sender: (any NSDraggingInfo)?) {}
+
+  override func draggingExited(_ sender: (any NSDraggingInfo)?) {}
 }

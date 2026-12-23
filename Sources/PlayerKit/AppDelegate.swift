@@ -4,7 +4,7 @@ import UniformTypeIdentifiers
 
 /// アプリの入口。menu を作り、手元の配信を起こし、開く file を窓にする。
 @MainActor
-public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
+public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMenuDelegate {
   public static let appName = "Capture Player for Mac"
 
   private var player: Player?
@@ -24,6 +24,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValid
         fail("The viewer could not be started.", detail: "\(error)")
         return NSApp.terminate(nil)
       }
+      player?.onDropFiles = { [weak self] files in self?.open(files) }
       started = true
       let files = pending
       pending = []
@@ -54,11 +55,19 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValid
     Task { for url in panel.urls { await open(url) } }
   }
 
+  /// いくつかの WACZ を、順に開く。
+  public func open(_ files: [URL]) {
+    Task { for file in files { await open(file) } }
+  }
+
   /// WACZ を新しい窓で開く。守りが掛けられなければ、開かずに知らせる。
   public func open(_ file: URL) async {
     guard let player else { return }
     do {
-      try await player.open(file).show()
+      let controller = try await player.open(file)
+      if let last = player.windows.dropLast().last { controller.window.setFrameTopLeftPoint(last.window.cascadeTopLeft(from: .zero)) }
+      controller.show()
+      NSDocumentController.shared.noteNewRecentDocumentURL(file)
       welcome?.close()
     } catch let error as GuardError {
       fail(
@@ -75,6 +84,26 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValid
     alert.messageText = message
     alert.informativeText = detail
     alert.runModal()
+  }
+
+  // MARK: - 最近開いた file
+
+  /// 「Open Recent」を、開くたびに作り直す（NSDocument を使わないアプリには、自動では入らない）。
+  public func menuNeedsUpdate(_ menu: NSMenu) {
+    menu.removeAllItems()
+    for url in NSDocumentController.shared.recentDocumentURLs {
+      let item = menu.addItem(withTitle: url.lastPathComponent, action: #selector(openRecent(_:)), keyEquivalent: "")
+      item.target = self
+      item.representedObject = url
+      item.toolTip = url.path
+    }
+    if menu.items.isEmpty { menu.addItem(withTitle: "No Recent Files", action: nil, keyEquivalent: "") } else { menu.addItem(.separator()) }
+    menu.addItem(withTitle: "Clear Menu", action: #selector(NSDocumentController.clearRecentDocuments(_:)), keyEquivalent: "")
+  }
+
+  @objc func openRecent(_ sender: NSMenuItem) {
+    guard let url = sender.representedObject as? URL else { return }
+    open([url])
   }
 
   // MARK: - 倍率
@@ -110,10 +139,12 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValid
     label.alignment = .center
     let button = NSButton(title: "Open WACZ…", target: self, action: #selector(openDocument(_:)))
     button.keyEquivalent = "\r"
-    let stack = NSStackView(views: [label, button])
+    let stack = FileDropStack(views: [label, button])
     stack.orientation = .vertical
     stack.spacing = 18
     stack.edgeInsets = NSEdgeInsets(top: 32, left: 32, bottom: 32, right: 32)
+    stack.onDropFiles = { [weak self] files in self?.open(files) }
+    stack.registerForDraggedTypes([.fileURL])
     window.contentView = stack
     window.center()
     window.makeKeyAndOrderFront(nil)
@@ -139,6 +170,10 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValid
     }
     submenu("File") { menu in
       menu.addItem(withTitle: "Open…", action: #selector(openDocument(_:)), keyEquivalent: "o").target = self
+      let recent = NSMenuItem(title: "Open Recent", action: nil, keyEquivalent: "")
+      recent.submenu = NSMenu(title: "Open Recent")
+      recent.submenu?.delegate = self
+      menu.addItem(recent)
       menu.addItem(.separator())
       menu.addItem(withTitle: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
     }
@@ -158,5 +193,21 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValid
       NSApp.windowsMenu = menu
     }
     return main
+  }
+}
+
+/// 何も開いていない時の窓の中身。WACZ を落とすと開く。
+final class FileDropStack: NSStackView {
+  var onDropFiles: (([URL]) -> Void)?
+
+  override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
+    DropWebView.waczFiles(in: sender.draggingPasteboard).isEmpty ? [] : .copy
+  }
+
+  override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
+    let files = DropWebView.waczFiles(in: sender.draggingPasteboard)
+    guard !files.isEmpty else { return false }
+    onDropFiles?(files)
+    return true
   }
 }

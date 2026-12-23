@@ -73,6 +73,8 @@ final class GuardedPage {
   let replay: ReplayView
   let stage: Stage
   var refused: [URL] = []
+  /// 人が押したリンクとして断った物
+  var refusedByUser: [URL] = []
 
   init(viewer: URL = viewerDirectory, size: NSSize = NSSize(width: 1280, height: 900), atCaptureScale: Bool = false) async throws {
     server = try ViewerServer(viewerDirectory: viewer)
@@ -82,7 +84,10 @@ final class GuardedPage {
       WKUserScript(source: animationFrameShim, injectionTime: .atDocumentStart, forMainFrameOnly: false))
     replay = ReplayView(guarded: guarded)
     stage = Stage(replay.webView, size: size, atCaptureScale: atCaptureScale)
-    replay.onRefused = { [weak self] url in self?.refused.append(url) }
+    replay.onRefused = { [weak self] url, byUser in
+      self?.refused.append(url)
+      if byUser { self?.refusedByUser.append(url) }
+    }
   }
 
   func close() {

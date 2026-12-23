@@ -40,5 +40,24 @@ public final class ReplayWindowController: NSObject, NSWindowDelegate {
 
   public func show() { window.makeKeyAndOrderFront(nil) }
 
+  /// 人が押したリンクが、記録の外へ向いていた時の知らせ。開かずに、URL を写せるようにして見せる。
+  func showRefused(_ url: URL) {
+    guard window.isVisible, window.attachedSheet == nil else { return }
+    let alert = NSAlert()
+    alert.messageText = "This link leaves the archive, so it was not opened."
+    alert.informativeText = "Capture Player for Mac does not connect to the network. You can copy the address and open it in a browser."
+    let field = NSTextField(wrappingLabelWithString: url.absoluteString)
+    field.isSelectable = true
+    field.frame = NSRect(x: 0, y: 0, width: 420, height: 60)
+    alert.accessoryView = field
+    alert.addButton(withTitle: "OK")
+    alert.addButton(withTitle: "Copy Address")
+    alert.beginSheetModal(for: window) { response in
+      guard response == .alertSecondButtonReturn else { return }
+      NSPasteboard.general.clearContents()
+      NSPasteboard.general.setString(url.absoluteString, forType: .string)
+    }
+  }
+
   public func windowWillClose(_ notification: Notification) { onClose(self) }
 }
