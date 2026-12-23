@@ -27,8 +27,13 @@ public final class ViewerServer: Sendable {
 
   private struct State {
     var port: UInt16 = 0
+    var started = false
     var opened: [String: URL] = [:]
+    var connections: [ObjectIdentifier: NWConnection] = [:]
   }
+
+  /// 要求の見出しの上限。越えたら 431 を返して閉じる。
+  static let headLimit = 64 * 1024
 
   private let listener: NWListener
   private let queue = DispatchQueue(label: "ViewerServer")
@@ -53,9 +58,18 @@ public final class ViewerServer: Sendable {
   /// 頁の origin（`http://127.0.0.1:<port>`）。
   public var origin: String { "http://127.0.0.1:\(port)" }
 
-  /// 待ち始め、決まったポートを返す。
+  /// 待ち始め、決まったポートを返す。呼べるのは 1 度だけ（止めた後の起こし直しもできない）。
+  /// 待ち受けが始められない時（`.failed`・`.waiting`）は、止めて投げる。
   @discardableResult
   public func start() async throws -> UInt16 {
+    guard
+      state.withLock({ state in
+        defer { state.started = true }
+        return !state.started
+      })
+    else {
+      throw ViewerServerError.alreadyStarted
+    }
     let resumed = OSAllocatedUnfairLock(initialState: false)
     listener.newConnectionHandler = { [weak self] connection in self?.accept(connection) }
     return try await withCheckedThrowingContinuation { continuation in
@@ -63,11 +77,13 @@ public final class ViewerServer: Sendable {
         let outcome: Result<UInt16, any Error>
         switch update {
         case .ready: outcome = .success(listener?.port?.rawValue ?? 0)
-        case .failed(let error): outcome = .failure(error)
+        case .failed(let error), .waiting(let error):
+          listener?.cancel()
+          outcome = .failure(error)
         case .cancelled: outcome = .failure(CancellationError())
         default: return
         }
-        // 答えるのは 1 度だけ（ready の後に cancelled も来る）
+        // 答えるのは 1 度だけ（止めれば、ready の後にも cancelled が来る）
         guard
           resumed.withLock({ done in
             defer { done = true }
@@ -81,7 +97,15 @@ public final class ViewerServer: Sendable {
     }
   }
 
-  public func stop() { listener.cancel() }
+  /// 待つのをやめ、開いている繋がりもみな閉じる。
+  public func stop() {
+    listener.cancel()
+    let open = state.withLock { state in
+      defer { state.connections = [:] }
+      return Array(state.connections.values)
+    }
+    for connection in open { connection.cancel() }
+  }
 
   /// 手元の file を、推し量れない token の path の下に載せる。返すのは配る path（`/local/<token>/<名前>`）。
   public func open(_ file: URL) -> String {
@@ -93,7 +117,8 @@ public final class ViewerServer: Sendable {
     return "/local/\(token)/\(name)"
   }
 
-  /// 載せた file を下ろす（窓を閉じた時）。
+  /// 載せた file を下ろす（窓を閉じた時）。この後の新しい要求には 404 を返す。
+  /// 送っている途中の答えは送り切る（繋がりごと閉じるのは `stop()`）。
   public func close(path: String) {
     let segments = path.split(separator: "/")
     guard segments.count == 3, segments[0] == "local" else { return }
@@ -103,21 +128,32 @@ public final class ViewerServer: Sendable {
   // MARK: - 繋がり 1 本
 
   private func accept(_ connection: NWConnection) {
+    let id = ObjectIdentifier(connection)
+    state.withLock { $0.connections[id] = connection }
+    connection.stateUpdateHandler = { [state] update in
+      switch update {
+      case .cancelled, .failed: state.withLock { $0.connections[id] = nil }
+      default: break
+      }
+    }
     connection.start(queue: queue)
     read(connection, buffered: Data())
   }
 
   /// 要求の見出しの終わり（空の行）まで読み、答えて、同じ繋がりの次の要求を待つ。
   private func read(_ connection: NWConnection, buffered: Data) {
-    if let end = buffered.range(of: Data("\r\n\r\n".utf8)) {
+    if let end = buffered.range(of: Data("\r\n\r\n".utf8)), end.lowerBound <= Self.headLimit {
       let head = String(decoding: buffered[..<end.lowerBound], as: UTF8.self)
       let rest = Data(buffered[end.upperBound...])
-      send(response(to: head), on: connection) { [weak self] in self?.read(connection, buffered: rest) }
+      let (response, isHead) = respond(to: head)
+      send(response, withoutBody: isHead, on: connection) { [weak self] in self?.read(connection, buffered: rest) }
       return
     }
-    guard buffered.count <= 64 * 1024 else { return connection.cancel() }
-    connection.receive(minimumIncompleteLength: 1, maximumLength: 64 * 1024) { [weak self] data, _, complete, error in
-      guard let self, error == nil, let data, !data.isEmpty, !complete || data.count > 0 else { return connection.cancel() }
+    guard buffered.count <= Self.headLimit else {
+      return send(.refusal("431 Request Header Fields Too Large", "request header too large"), withoutBody: false, on: connection) {}
+    }
+    connection.receive(minimumIncompleteLength: 1, maximumLength: 64 * 1024) { [weak self] data, _, _, error in
+      guard let self, error == nil, let data, !data.isEmpty else { return connection.cancel() }
       self.read(connection, buffered: buffered + data)
     }
   }
@@ -134,13 +170,25 @@ public final class ViewerServer: Sendable {
     var status: String
     var headers: [(String, String)]
     var body: Body = .none
+    /// 送った後に、繋がりを閉じる
+    var closes = false
 
     static func plain(_ status: String, _ text: String) -> Response {
       Response(status: status, headers: [("Content-Type", "text/plain"), ("Content-Length", String(text.utf8.count))], body: .data(Data(text.utf8)))
     }
+
+    /// 断る答え。要求の残り（本文など）をどこまで読めばよいかが分からないので、送った後に繋がりを閉じる。
+    /// 閉じないと、残りを次の要求の頭として読み、答えの境がずれる。
+    static func refusal(_ status: String, _ text: String, headers: [(String, String)] = []) -> Response {
+      var response = plain(status, text)
+      response.headers += headers
+      response.closes = true
+      return response
+    }
   }
 
-  func response(to head: String) -> Response {
+  /// 要求の見出しから、答えと、HEAD への答えか（本文を送らない）を決める。
+  func respond(to head: String) -> (response: Response, isHead: Bool) {
     let lines = head.components(separatedBy: "\r\n")
     let requestLine = lines[0].split(separator: " ")
     var headers: [String: String] = [:]
@@ -148,28 +196,39 @@ public final class ViewerServer: Sendable {
       guard let colon = line.firstIndex(of: ":") else { continue }
       headers[line[..<colon].lowercased()] = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
     }
-    guard requestLine.count == 3, requestLine[2].hasPrefix("HTTP/1.") else { return .plain("400 Bad Request", "bad request") }
-    guard headers["host"] == "127.0.0.1:\(port)" else { return .plain("403 Forbidden", "forbidden host") }
+    guard requestLine.count == 3, requestLine[2].hasPrefix("HTTP/1.") else { return (.refusal("400 Bad Request", "bad request"), false) }
     let method = String(requestLine[0])
-    guard method == "GET" || method == "HEAD" else {
-      return Response(status: "405 Method Not Allowed", headers: [("Allow", "GET, HEAD"), ("Content-Length", "0")])
+    let isHead = method == "HEAD"
+    guard headers["host"] == "127.0.0.1:\(port)" else { return (.refusal("403 Forbidden", "forbidden host"), isHead) }
+    guard method == "GET" || isHead else {
+      return (.refusal("405 Method Not Allowed", "method not allowed", headers: [("Allow", "GET, HEAD")]), false)
     }
-    let head = method == "HEAD"
+    // GET・HEAD に本文は要らない。在れば、境が分からなくなる前に断る
+    guard (headers["content-length"] ?? "0") == "0", headers["transfer-encoding"] == nil else {
+      return (.refusal("400 Bad Request", "request body not accepted"), isHead)
+    }
     let path = String(requestLine[1].split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false)[0])
 
     if let found = statics[path] {
       // sw.js は頁を開くたびに取り直される。手元なので、いつも中身を返す
-      return Response(
-        status: "200 OK",
-        headers: [("Content-Type", found.type), ("Content-Length", String(found.body.count)), ("Cache-Control", "no-cache")],
-        body: head ? .none : .data(found.body))
+      return (
+        Response(
+          status: "200 OK",
+          headers: [("Content-Type", found.type), ("Content-Length", String(found.body.count)), ("Cache-Control", "no-cache")],
+          body: .data(found.body)), isHead
+      )
     }
 
     let segments = path.split(separator: "/")
+    // 大きさは、開いた handle から取る（symlink を辿り、読む物と同じ file の大きさになる）
     guard segments.count == 3, segments[0] == "local",
       let file = state.withLock({ $0.opened[String(segments[1])] }),
-      let size = (try? FileManager.default.attributesOfItem(atPath: file.path)[.size] as? NSNumber)?.intValue
-    else { return .plain("404 Not Found", "not found") }
+      let handle = try? FileHandle(forReadingFrom: file)
+    else { return (.plain("404 Not Found", "not found"), isHead) }
+    guard let size = (try? handle.seekToEnd()).map({ Int($0) }) else {
+      try? handle.close()
+      return (.plain("404 Not Found", "not found"), isHead)
+    }
 
     var first = 0
     var last = size - 1
@@ -177,18 +236,20 @@ public final class ViewerServer: Sendable {
     var responseHeaders = [("Content-Type", "application/wacz+zip"), ("Accept-Ranges", "bytes"), ("Cache-Control", "no-store")]
     if let range = headers["range"] {
       guard let parsed = Self.byteRange(range, size: size) else {
-        return Response(status: "416 Range Not Satisfiable", headers: [("Content-Range", "bytes */\(size)"), ("Content-Length", "0")])
+        try? handle.close()
+        return (Response(status: "416 Range Not Satisfiable", headers: [("Content-Range", "bytes */\(size)"), ("Content-Length", "0")]), isHead)
       }
       (first, last) = parsed
       status = "206 Partial Content"
       responseHeaders.append(("Content-Range", "bytes \(first)-\(last)/\(size)"))
     }
-    let length = last - first + 1
-    responseHeaders.append(("Content-Length", String(max(length, 0))))
-    guard !head, length > 0, let handle = try? FileHandle(forReadingFrom: file) else {
-      return Response(status: status, headers: responseHeaders)
+    let length = max(last - first + 1, 0)
+    responseHeaders.append(("Content-Length", String(length)))
+    guard !isHead, length > 0 else {
+      try? handle.close()
+      return (Response(status: status, headers: responseHeaders), isHead)
     }
-    return Response(status: status, headers: responseHeaders, body: .file(handle, offset: UInt64(first), length: length))
+    return (Response(status: status, headers: responseHeaders, body: .file(handle, offset: UInt64(first), length: length)), isHead)
   }
 
   /// `Range: bytes=a-b`・`bytes=a-`・`bytes=-n`（末尾から n バイト）を、file の中の最初と最後の位置にする。
@@ -209,17 +270,20 @@ public final class ViewerServer: Sendable {
 
   // MARK: - 送る
 
-  private func send(_ response: Response, on connection: NWConnection, then next: @escaping @Sendable () -> Void) {
+  /// - Parameter withoutBody: HEAD への答え。見出し（Content-Length も）はそのまま、本文だけ送らない。
+  private func send(_ response: Response, withoutBody: Bool, on connection: NWConnection, then next: @escaping @Sendable () -> Void) {
     var text = "HTTP/1.1 \(response.status)\r\n"
     for (name, value) in response.headers { text += "\(name): \(value)\r\n" }
-    text += "Connection: keep-alive\r\n\r\n"
+    text += "Connection: \(response.closes ? "close" : "keep-alive")\r\n\r\n"
     var first = Data(text.utf8)
+    let closes = response.closes
+    let finish: @Sendable ((any Error)?) -> Void = { error in error == nil && !closes ? next() : connection.cancel() }
     switch response.body {
     case .none:
-      connection.send(content: first, completion: .contentProcessed { error in error == nil ? next() : connection.cancel() })
+      connection.send(content: first, completion: .contentProcessed(finish))
     case .data(let body):
-      first.append(body)
-      connection.send(content: first, completion: .contentProcessed { error in error == nil ? next() : connection.cancel() })
+      if !withoutBody { first.append(body) }
+      connection.send(content: first, completion: .contentProcessed(finish))
     case .file(let handle, let offset, let length):
       connection.send(
         content: first,
@@ -253,4 +317,9 @@ public final class ViewerServer: Sendable {
         self.pump(handle, remaining: remaining - chunk.count, on: connection, then: next)
       })
   }
+}
+
+public enum ViewerServerError: Error {
+  /// `start()` を 2 度呼んだ
+  case alreadyStarted
 }
