@@ -7,10 +7,12 @@
 #
 # 取った物が「capture-player のその tag の build」だと言えない時は、何も書かずに止まる:
 # - release の束の sha256 が、隣に添えた値と違う（tag で取る時）
+# - release の束の中の file が、ふつうの file でない（tag で取る時）
 # - __version の版が、名指した tag と違う（tag で取る時）
 # - __version の版が vX.Y.Z の形でない（build の時に tag が渡らないと unknown になる）
 # - __version の revision が、capture-player のその tag の commit と違う
 # NOTICE.md が指すソースの在処（tag の URL）は、この照らしに依る。
+# sha256 で分かるのは、壊れずに届いた事だけ（値も同じ release から取る）。誰が build したかは分からない。
 # 作業の木が汚れた build かどうかまでは、版の字からは分からない。
 set -euo pipefail
 
@@ -29,6 +31,12 @@ if [[ "$from" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
   (cd "$tmp" && shasum -a 256 -c "$archive.sha256")
   # 名を挙げて取り出す（1 つでも無ければ tar が落ちる。ほかの物が入っていても出さない）
   tar -xzf "$tmp/$archive" -C "$tmp" "${files[@]}"
+  for f in "${files[@]}"; do
+    if [[ -L "$tmp/$f" || ! -f "$tmp/$f" ]]; then
+      echo "止めた: 束の中の $f が、ふつうの file でない" >&2
+      exit 1
+    fi
+  done
 else
   for f in "${files[@]}"; do
     curl -fsS --max-time 60 -o "$tmp/$f" "${from%/}/$f"

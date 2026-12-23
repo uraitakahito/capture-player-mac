@@ -1,6 +1,6 @@
 # Viewer/sw.js（capture-player の build の写し）の中の、PEM の見出しの名の定数
 # （@peculiar/x509 の `PrivateKeyTag="PRIVATE KEY"`）。鍵ではない。
 # sw.js の 118 行目は minify した 41 万字の 1 行で、この行の同じ規則の見つけは、みな外れる。
-# 外す前に gitleaks が挙げたのは、Viewer/ の全部で、この 1 件だけだった（capture-player v0.6.0 と v0.6.1 で読み直した）。
+# 外す前に gitleaks が挙げたのは、Viewer/ の全部で、この 1 件だけだった（capture-player v0.6.0・v0.6.1・v0.7.0 で読み直した）。
 # ビューアを取り込み直す時は、この file を空にして gitleaks の見つけを読み直し、鍵でない事を確かめてから書き直す。
 Viewer/sw.js:generic-api-key:118

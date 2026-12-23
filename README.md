@@ -114,8 +114,12 @@ scripts/update-viewer.sh v0.7.0
 
 A running capture-player works too: `scripts/update-viewer.sh http://127.0.0.1:8897`.
 
-It stops without writing anything unless the archive matches its SHA-256 (for a release), the build names
-a tag, and its revision is that tag's commit.
+It stops without writing anything unless the build names a tag and its revision is that tag's commit. For a
+release, the archive must also match its SHA-256 and be the build of the tag you named. The hash comes from
+the same release as the archive, so it shows that the download is whole, not who built it: read the
+difference in `Viewer/` before you commit it. Also read what gitleaks finds in the new files, as
+[`.gitleaksignore`](.gitleaksignore) says.
+
 After it, bring the version in [NOTICE.md](NOTICE.md) up to date and run the tests: they hold what
 capture-player's own end-to-end tests expect of the sample archives, and show what a new viewer breaks in
 WebKit.
