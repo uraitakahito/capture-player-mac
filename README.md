@@ -150,7 +150,8 @@ runners are often not available, so a pull request does not wait for one:
   that the scripts and `Info.plist` parse.
 - **Once a day**, on a macOS runner: build, tests and bundle. When this does not pass, the workflow
   opens an issue labelled `macos-check` (or comments on the open one). Start it by hand with
-  `gh workflow run ci.yml --ref main`.
+  `gh workflow run ci.yml --ref main`. GitHub turns this schedule off after 60 days without activity in
+  the repository; turn it back on from the workflow's page under Actions.
 
 ## License
 

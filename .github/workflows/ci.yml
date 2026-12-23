@@ -8,7 +8,10 @@
 # bundle together. It needs GitHub's macOS runner, which is often not available: a job can
 # wait a long time for one, or be cancelled without ever getting it. A pull request must
 # not wait for that, so `macos` does not run for pull requests or pushes. It runs once a
-# day and when started by hand, and `report` opens an issue when it does not pass.
+# day and when started by hand. When the daily run does not pass, `report` opens an issue.
+#
+# GitHub turns the schedule off after 60 days without activity in a public repository.
+# Turn it back on from the workflow's page under Actions.
 #
 # For a pull request, the build, the tests and the bundle are checked on the author's Mac
 # before the push (the checks listed in .claude/roles/config.jsonc), not here.
@@ -84,7 +87,7 @@ jobs:
         run: scripts/bundle.sh
 
   # Tells people when the daily run did not pass: one open issue, with a comment per run.
-  # A run that was cancelled because no runner came is reported too, and says so.
+  # A run that was cancelled (no runner came, or it ran past its time limit) is reported too.
   report:
     needs: macos
     if: always() && github.event_name == 'schedule' && needs.macos.result != 'success' && needs.macos.result != 'skipped'
@@ -103,7 +106,7 @@ jobs:
           gh label create macos-check --color B60205 --description "The daily macOS build and tests did not pass" 2>/dev/null || true
           body="The daily macOS job (build, tests, bundle) ended as **$RESULT**: $RUN_URL
 
-          \`cancelled\` usually means that no macOS runner came; start it again with \`gh workflow run ci.yml --ref main\`.
+          \`cancelled\` means that no macOS runner came, or that the job ran past its time limit; the run's page says which. Start it again with \`gh workflow run ci.yml --ref main\`.
           \`failure\` means that the build, a test or the bundle broke. Run \`swift test\` and \`scripts/bundle.sh\` on a Mac."
           open=$(gh issue list --label macos-check --state open --json number --jq '.[0].number // empty')
           if [ -n "$open" ]; then
