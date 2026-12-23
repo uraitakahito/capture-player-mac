@@ -1,0 +1,13 @@
+// roster（uraitakahito/roster）のメンバーが push するときの設定。書いていない欄は既定のまま。
+{
+  // roster push が、push の前に流す確かめ。
+  "push": {
+    "checks": [
+      {
+        // 行末の空白・衝突の印が、どの file にも残っていないこと（空の木と HEAD の差で見る）
+        "name": "whitespace",
+        "run": ["git", "diff", "--check", "4b825dc642cb6eb9a060e54bf8d69288fbee4904", "HEAD"],
+      },
+    ],
+  },
+}
