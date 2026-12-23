@@ -117,6 +117,17 @@ private func frames(_ state: [String: Any]) -> [[String: Any]] { state["frames"]
     #expect((frames(state).first?["text"] as? String ?? "").contains("The archive did not keep the body of this document."))
   }
 
+  /// 見本の `/` は、ページの JS の `navigator.language` が `ja`・`ko` なら記録に無い `/ja/`・`/ko/` へ移る。撮った時の言語
+  /// （要求の記録の `en-US,en;q=0.9`）を返すので、Mac の言語が日本語でも、撮った時のページが出る（CAPTURE-585）。
+  @Test("見る人の Mac の言語に依らず、撮った時の言語をページに返す") func returnsCaptureLanguages() async throws {
+    let (page, state) = try await replay("language", url: "http://fixture.test/", timestamp: "20261223000000")
+    defer { page.close() }
+    let texts = frames(state).compactMap { $0["text"] as? String }
+    #expect(texts.contains { $0.contains("the page as captured") })
+    #expect(texts.contains { $0.contains("en-US en-US,en") })
+    #expect((state["bar"] as? String ?? "").contains("Page language en-US, en (as captured)"))
+  }
+
   /// 見本は、1280×800・倍率 1 の窓で撮ったページ。窓の幅と倍率で絵を選び、記録に在るのは `width-l-1x` だけ。
   @Test("撮った時の倍率の窓では、ページが記録に在る絵を選ぶ") func captureScaleWindowPicksRecordedImage() async throws {
     let (page, state) = try await replay(

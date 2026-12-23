@@ -18,3 +18,6 @@
 | `frame-snapshots.wacz`        | 写しの中の枠を、子の写しで開く                              |
 | `truncated-document.wacz`     | 本文を残さなかった文書の知らせ                              |
 | `with-screenshots.wacz`       | ページの一覧の絵・検索                                      |
+| `language.wacz`               | 撮った時の言語をページに返す（Mac の言語に依らず出る）      |
+
+`language.wacz` だけは、BrowserHive が撮った物でなく、capture-player v0.8.0 の `test-e2e/fixtures/make-language.ts` が手で組んだ作り物（2026-12-24 に tag `v0.8.0` から写した。host は `fixture.test`）。
