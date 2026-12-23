@@ -1,20 +1,37 @@
 import AppKit
 import ReplayGuard
 
+/// 倍率を 1 と答える窓。中の WKWebView は、Retina の画面でも倍率 1 の頁として振る舞う。
+///
+/// BrowserHive は、既定では倍率 1 の窓で撮る。頁が倍率で絵を選ぶ時（`srcset`・`<picture>`・`image-set()`）、
+/// 記録に在るのは倍率 1 の絵だけなので、Retina の窓のままでは、頁が倍率 2 の絵を求めて欠ける。
+/// capture-player のビューアは CSS の `zoom` で倍率を見せかけるが、これは WebKit では効かない（macOS 27.3 で確かめた）。
+///
+/// WebKit が窓の `backingScaleFactor` を読む事に頼っている。Apple が文書で約束した振る舞いではないので、
+/// macOS の版が上がって効かなくなりうる。その時は、結合の試験（「撮った時の倍率の窓では…」）が赤くなる。
+public final class CaptureScaleWindow: NSWindow {
+  public override var backingScaleFactor: CGFloat { 1 }
+}
+
 /// WACZ 1 つの窓。
 @MainActor
 public final class ReplayWindowController: NSObject, NSWindowDelegate {
   public let replay: ReplayView
   public let window: NSWindow
+  /// 開いている file
+  public let file: URL
   private let onClose: (ReplayWindowController) -> Void
 
-  init(guarded: GuardedConfiguration, title: String, onClose: @escaping (ReplayWindowController) -> Void) {
+  /// - Parameter atCaptureScale: 撮った時の倍率（1）で出す窓にするか。false なら、画面の倍率のまま。
+  init(guarded: GuardedConfiguration, file: URL, atCaptureScale: Bool, onClose: @escaping (ReplayWindowController) -> Void) {
     let frame = NSRect(x: 0, y: 0, width: 1280, height: 900)
     replay = ReplayView(guarded: guarded, frame: frame)
-    window = NSWindow(contentRect: frame, styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: true)
+    let kind: NSWindow.Type = atCaptureScale ? CaptureScaleWindow.self : NSWindow.self
+    window = kind.init(contentRect: frame, styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: true)
+    self.file = file
     self.onClose = onClose
     super.init()
-    window.title = title
+    window.title = file.lastPathComponent
     window.isReleasedWhenClosed = false
     window.contentView = replay.webView
     window.delegate = self

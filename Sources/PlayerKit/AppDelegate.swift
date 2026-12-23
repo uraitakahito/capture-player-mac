@@ -4,7 +4,7 @@ import UniformTypeIdentifiers
 
 /// アプリの入口。menu を作り、手元の配信を起こし、開く file を窓にする。
 @MainActor
-public final class AppDelegate: NSObject, NSApplicationDelegate {
+public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
   public static let appName = "Capture Player for Mac"
 
   private var player: Player?
@@ -77,6 +77,28 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     alert.runModal()
   }
 
+  // MARK: - 倍率
+
+  /// 「撮った時の倍率で出す」を切り替える。
+  @objc public func toggleCaptureScale(_ sender: Any?) {
+    guard let player else { return }
+    Task {
+      do {
+        try await player.setShowsAtCaptureScale(!player.showsAtCaptureScale)
+      } catch {
+        fail("The windows could not be reopened.", detail: "\(error)")
+      }
+    }
+  }
+
+  public func validateMenuItem(_ item: NSMenuItem) -> Bool {
+    if item.action == #selector(toggleCaptureScale(_:)) {
+      item.state = (player?.showsAtCaptureScale ?? true) ? .on : .off
+      return player != nil
+    }
+    return true
+  }
+
   // MARK: - 何も開いていない時の窓
 
   private func showWelcome() {
@@ -124,6 +146,11 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
       menu.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
       menu.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
       menu.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+    }
+    submenu("View") { menu in
+      // 入: 撮った時の倍率（1）。記録に在る絵を選ぶが、Retina の画面では粗く見える
+      // 切: 画面の倍率（Retina）。くっきり見えるが、倍率で絵を選ぶ頁は絵が欠ける事がある
+      menu.addItem(withTitle: "Show at Capture Scale (1x)", action: #selector(toggleCaptureScale(_:)), keyEquivalent: "").target = self
     }
     submenu("Window") { menu in
       menu.addItem(withTitle: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")

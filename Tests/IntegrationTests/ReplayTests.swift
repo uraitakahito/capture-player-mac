@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Testing
 import WebKit
@@ -21,7 +22,8 @@ private let replayState = """
     try {
       const w = frame.contentWindow, d = w.document;
       frames.push({ href: w.location.href, ready: d.readyState, title: d.title, text: (d.body?.innerText ?? '').replace(/\\s+/g, ' '),
-        webrtc: typeof w.RTCPeerConnection });
+        webrtc: typeof w.RTCPeerConnection, ratio: w.devicePixelRatio,
+        images: w.performance.getEntriesByType('resource').map((e) => /\\/viewport\\/img\\/([a-z0-9-]+)\\.svg/.exec(e.name)?.[1]).filter(Boolean) });
       for (const child of d.querySelectorAll('iframe,frame')) visit(child);
     } catch (error) { frames.push({ error: String(error) }); }
   };
@@ -43,8 +45,10 @@ private let replayState = """
 
 /// 見本を開いて、再生の頁（記録の URL と時刻）を出す。
 @MainActor
-private func replay(_ name: String, url: String, timestamp: String) async throws -> (page: GuardedPage, state: [String: Any]) {
-  let page = try await GuardedPage()
+private func replay(_ name: String, url: String, timestamp: String, atCaptureScale: Bool = false) async throws
+  -> (page: GuardedPage, state: [String: Any])
+{
+  let page = try await GuardedPage(size: NSSize(width: 1400, height: 1000), atCaptureScale: atCaptureScale)
   var fragment = URLComponents()
   fragment.queryItems = [
     URLQueryItem(name: "view", value: "replay"), URLQueryItem(name: "url", value: url), URLQueryItem(name: "ts", value: timestamp),
@@ -111,6 +115,28 @@ private func frames(_ state: [String: Any]) -> [[String: Any]] { state["frames"]
       "truncated-document", url: "http://capture-fixtures-2-a.browserhive:8080/redirect-target", timestamp: "20261111141833")
     defer { page.close() }
     #expect((frames(state).first?["text"] as? String ?? "").contains("The archive did not keep the body of this document."))
+  }
+
+  /// 見本は、1280×800・倍率 1 の窓で撮った頁。窓の幅と倍率で絵を選び、記録に在るのは `width-l-1x` だけ。
+  @Test("撮った時の倍率の窓では、頁が記録に在る絵を選ぶ") func captureScaleWindowPicksRecordedImage() async throws {
+    let (page, state) = try await replay(
+      "viewport-picture-width", url: "http://127.0.0.1:19461/viewport/picture-width", timestamp: "20261114120025", atCaptureScale: true)
+    defer { page.close() }
+    #expect(page.stage.window.backingScaleFactor == 1)
+    #expect(frames(state).first?["images"] as? [String] == ["width-l-1x"])
+  }
+
+  /// 対照。画面の倍率が 1 の機械（GitHub の runner など）では、ふつうの窓でも記録に在る絵を選ぶので、見ない。
+  @Test(
+    "対照: 画面の倍率のままの窓では、頁が記録に無い絵を求める",
+    .enabled(if: (NSScreen.main?.backingScaleFactor ?? 1) > 1, "画面の倍率が 1 の機械では、差が出ない"))
+  func screenScaleWindowAsksForUnrecordedImage() async throws {
+    let (page, state) = try await replay(
+      "viewport-picture-width", url: "http://127.0.0.1:19461/viewport/picture-width", timestamp: "20261114120025")
+    defer { page.close() }
+    let images = try #require(frames(state).first?["images"] as? [String])
+    #expect(!images.isEmpty)
+    #expect(!images.contains("width-l-1x"))
   }
 
   @Test("再生の枠と、その中の枠に、WebRTC の入口が無い") func replayFramesHaveNoWebRTC() async throws {

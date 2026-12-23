@@ -177,7 +177,7 @@ private let readResult = "return window.__result ?? null;"
   }
 
   @Test("規則が作れなければ、窓を作らず、file も配信に載せない") func playerOpensNothingWithoutRules() async throws {
-    let player = try await Player(viewerDirectory: viewerDirectory)
+    let player = try await Player(viewerDirectory: viewerDirectory, defaults: try #require(UserDefaults(suiteName: "test-\(UUID().uuidString)")))
     defer { player.server.stop() }
     await #expect(throws: GuardError.self) {
       try await player.open(fixture("signed-der"), rules: #"[{"trigger":{"url-filter":"^(a|b):"},"action":{"type":"block"}}]"#)
@@ -189,9 +189,32 @@ private let readResult = "return window.__result ?? null;"
     let opened = try #require(controller.replay.webView.url)
     let source = try #require(URLComponents(url: opened, resolvingAgainstBaseURL: false)?.queryItems?.first?.value)
     #expect(source.hasPrefix("/local/"))
+    #expect(controller.window is CaptureScaleWindow)
     controller.window.close()
     #expect(player.windows.isEmpty)
     let (_, response) = try await URLSession(configuration: .ephemeral).data(from: URL(string: player.server.origin + source)!)
     #expect((response as? HTTPURLResponse)?.statusCode == 404)
+  }
+
+  @Test("倍率の出し方を替えると、開いている窓を作り直し、設定を覚える") func togglingCaptureScaleReopensWindows() async throws {
+    let defaults = try #require(UserDefaults(suiteName: "test-\(UUID().uuidString)"))
+    let player = try await Player(viewerDirectory: viewerDirectory, defaults: defaults)
+    defer { player.server.stop() }
+    #expect(player.showsAtCaptureScale)
+    let first = try await player.open(fixture("signed-der"))
+    #expect(first.window is CaptureScaleWindow)
+
+    try await player.setShowsAtCaptureScale(false)
+    #expect(!player.showsAtCaptureScale)
+    #expect(defaults.bool(forKey: Player.captureScaleKey) == false)
+    #expect(player.windows.count == 1)
+    let second = try #require(player.windows.first)
+    #expect(second !== first)
+    #expect(!(second.window is CaptureScaleWindow))
+    #expect(second.file == first.file)
+
+    try await player.setShowsAtCaptureScale(true)
+    #expect(player.windows.first?.window is CaptureScaleWindow)
+    player.windows.first?.window.close()
   }
 }
