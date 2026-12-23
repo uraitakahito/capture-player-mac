@@ -31,7 +31,9 @@ if [[ ${#revision} -lt 7 || "$commit" != "$revision"* ]]; then
   echo "viewer.lock.json の commit '$commit' と __version の revision '$revision' が違う" >&2
   exit 1
 fi
-if ! grep -q "capture-player $tag |" ../NOTICE.md || ! grep -q "capture-player/tree/$tag>" ../NOTICE.md; then
+# -F: tag の中の「.」を、式でなく字として照らす
+if ! grep -qF "capture-player $tag |" ../NOTICE.md || ! grep -qF "capture-player/tree/$tag>" ../NOTICE.md \
+  || ! grep -qF "capture-player/blob/$tag/NOTICE.md" ../NOTICE.md; then
   echo "NOTICE.md が capture-player $tag を指していない（取り込み直したら、NOTICE.md の版も直す）" >&2
   exit 1
 fi
