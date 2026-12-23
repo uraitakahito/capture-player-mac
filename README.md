@@ -140,18 +140,27 @@ The app writes to the unified log under the subsystem `io.github.uraitakahito.ca
 
 ### Checks
 
-Building the package, running its tests and putting the bundle together need a Mac. GitHub's macOS
-runners are often not available, so a pull request does not wait for one:
+Building the app, running its tests and putting the bundle together need a Mac, and no CI does it.
+**CI being green does not mean that the app builds or that its tests pass.** Whoever changes the code runs
+these on their own Mac before every push, from the top of the repository, and pushes only if all of them pass:
 
-- **Before a push**, on your Mac: the checks in [`.claude/roles/config.jsonc`](.claude/roles/config.jsonc)
-  (whitespace, the viewer files, format, `swift build`, `swift test`, `scripts/bundle.sh`). This is what
-  stands between a change and `main`.
-- **On every pull request and push to `main`**, on a Linux runner: the viewer files, whitespace, and
-  that the scripts and `Info.plist` parse.
-- **Once a day**, on a macOS runner: build, tests and bundle. When this does not pass, the workflow
-  opens an issue labelled `macos-check` (or comments on the open one). Start it by hand with
-  `gh workflow run ci.yml --ref main`. GitHub turns this schedule off after 60 days without activity in
-  the repository; turn it back on from the workflow's page under Actions.
+```sh
+git diff --check 4b825dc642cb6eb9a060e54bf8d69288fbee4904 HEAD   # whitespace, in what is committed
+scripts/check-viewer.sh                                          # Viewer/ is still the copy that was taken
+swift format lint --strict --recursive Package.swift Sources Tests
+swift build
+swift test
+scripts/bundle.sh
+```
+
+`roster push` (the tool the maintainers push with) runs the same list, from
+[`.claude/roles/config.jsonc`](.claude/roles/config.jsonc), and does not push if one of them fails. Say in the
+pull request that they passed; when you take a pull request from someone else, run them on its branch
+before merging.
+
+CI runs on Linux, on every pull request and push to `main`. It looks at the viewer files, at whitespace, and
+at whether the scripts and `Info.plist` parse. GitHub's macOS runners are not used: jobs waited a long
+time for one, or were cancelled without ever getting it.
 
 ## License
 
