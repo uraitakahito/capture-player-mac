@@ -138,6 +138,21 @@ this is not needed. The sample archives are copies of capture-player's test fixt
 
 The app writes to the unified log under the subsystem `io.github.uraitakahito.capture-player-mac`.
 
+### Checks
+
+Building the package, running its tests and putting the bundle together need a Mac. GitHub's macOS
+runners are often not available, so a pull request does not wait for one:
+
+- **Before a push**, on your Mac: the checks in [`.claude/roles/config.jsonc`](.claude/roles/config.jsonc)
+  (whitespace, the viewer files, format, `swift build`, `swift test`, `scripts/bundle.sh`). This is what
+  stands between a change and `main`.
+- **On every pull request and push to `main`**, on a Linux runner: the viewer files, whitespace, and
+  that the scripts and `Info.plist` parse.
+- **Once a day**, on a macOS runner: build, tests and bundle. When this does not pass, the workflow
+  opens an issue labelled `macos-check` (or comments on the open one). Start it by hand with
+  `gh workflow run ci.yml --ref main`. GitHub turns this schedule off after 60 days without activity in
+  the repository; turn it back on from the workflow's page under Actions.
+
 ## License
 
 AGPL-3.0-or-later, the same as capture-player, whose viewer the app carries. See [LICENSE](LICENSE) and

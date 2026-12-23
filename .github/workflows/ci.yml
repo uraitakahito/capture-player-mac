@@ -1,31 +1,80 @@
-# Builds the package and runs its tests on GitHub's macOS runner.
+# Two kinds of checks, split by the runner they need.
 #
-# The app supports macOS 27. GitHub has no macOS 27 runner yet, so the package's
-# minimum is macOS 26 (Package.swift) and the tests run there; the app bundle's own
-# minimum (LSMinimumSystemVersion) stays 27.
+# `check` runs on a Linux runner for every pull request and every push to main. It holds
+# what needs no Mac: the viewer files are still the copy that was taken, the scripts and
+# the Info.plist parse, and no file has whitespace errors.
+#
+# `macos` builds the package, runs its tests (they drive a real WKWebView) and puts the app
+# bundle together. It needs GitHub's macOS runner, which is often not available: a job can
+# wait a long time for one, or be cancelled without ever getting it. A pull request must
+# not wait for that, so `macos` does not run for pull requests or pushes. It runs once a
+# day and when started by hand. When the daily run does not pass, `report` opens an issue.
+#
+# GitHub turns the schedule off after 60 days without activity in a public repository.
+# Turn it back on from the workflow's page under Actions.
+#
+# For a pull request, the build, the tests and the bundle are checked on the author's Mac
+# before the push (the checks listed in .claude/roles/config.jsonc), not here.
+#
+# The app supports macOS 27. GitHub has no macOS 27 runner yet, so the package's minimum is
+# macOS 26 (Package.swift) and the tests run there; the app bundle's own minimum
+# (LSMinimumSystemVersion) stays 27.
 name: CI
 
 on:
   push:
     branches: [main]
   pull_request:
+  schedule:
+    # Once a day (00:23 UTC; not on the hour, when GitHub is busiest). Runs `macos` only.
+    - cron: "23 0 * * *"
+  # By hand: gh workflow run ci.yml --ref main. Runs both jobs.
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
-  test:
+  check:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+
+      # Viewer/ is still the copy that was taken from capture-player, and NOTICE.md names it.
+      - name: Viewer files
+        run: scripts/check-viewer.sh
+
+      # The whole tree against the empty tree, so it does not depend on the history that was fetched.
+      - name: Whitespace
+        run: git diff --check 4b825dc642cb6eb9a060e54bf8d69288fbee4904 HEAD
+
+      - name: Scripts parse
+        run: |
+          for script in scripts/*.sh; do bash -n "$script"; done
+
+      - name: Info.plist parses and names the app
+        run: |
+          python3 - <<'PY'
+          import plistlib
+          with open("Resources/Info.plist", "rb") as file:
+              info = plistlib.load(file)
+          assert info["CFBundleExecutable"] == "CapturePlayerMac", info["CFBundleExecutable"]
+          assert info["CFBundleIdentifier"] == "io.github.uraitakahito.capture-player-mac", info["CFBundleIdentifier"]
+          assert info["LSMinimumSystemVersion"] == "27.0", info["LSMinimumSystemVersion"]
+          assert info["CFBundleDocumentTypes"][0]["LSItemContentTypes"] == [info["UTImportedTypeDeclarations"][0]["UTTypeIdentifier"]]
+          PY
+
+  macos:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: macos-26
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v6
 
       - name: Swift version
         run: swift --version
-
-      # Viewer/ is still the copy that was taken from capture-player.
-      - name: Viewer files
-        run: scripts/check-viewer.sh
 
       - name: Build
         run: swift build
@@ -36,3 +85,32 @@ jobs:
       # The app bundle can be put together and signed (ad hoc) without Xcode's build system.
       - name: Bundle
         run: scripts/bundle.sh
+
+  # Tells people when the daily run did not pass: one open issue, with a comment per run.
+  # A run that was cancelled (no runner came, or it ran past its time limit) is reported too.
+  report:
+    needs: macos
+    if: always() && github.event_name == 'schedule' && needs.macos.result != 'success' && needs.macos.result != 'skipped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RESULT: ${{ needs.macos.result }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - name: Open an issue, or add to the open one
+        run: |
+          gh label create macos-check --color B60205 --description "The daily macOS build and tests did not pass" 2>/dev/null || true
+          body="The daily macOS job (build, tests, bundle) ended as **$RESULT**: $RUN_URL
+
+          \`cancelled\` means that no macOS runner came, or that the job ran past its time limit; the run's page says which. Start it again with \`gh workflow run ci.yml --ref main\`.
+          \`failure\` means that the build, a test or the bundle broke. Run \`swift test\` and \`scripts/bundle.sh\` on a Mac."
+          open=$(gh issue list --label macos-check --state open --json number --jq '.[0].number // empty')
+          if [ -n "$open" ]; then
+            gh issue comment "$open" --body "$body"
+          else
+            gh issue create --title "The daily macOS check did not pass" --label macos-check --body "$body"
+          fi

@@ -1,8 +1,11 @@
 // roster（uraitakahito/roster）のメンバーが push するときの設定。書いていない欄は既定のまま。
 {
   // roster push が、push の前に流す確かめ。
-  // CI（ci.yml）と同じ build と試験に、手元だけの書式の検査を足した物。書式の検査を CI に入れないのは、
-  // swift-format の版で直し方が変わるため（手元は Command Line Tools の Swift、CI は runner の Xcode の Swift）。
+  // build・試験・束を組む確かめは、PR では、ここ（手元の Mac）が受け持つ。CI（ci.yml）は、PR では Linux の runner で
+  // 足りる物（viewer・空白・script と Info.plist の形）だけを流し、macOS の runner が要る物（build・試験・束）は、
+  // 毎日 1 度と手で起こした時にだけ流す（GitHub の macOS の runner は付かない事が多く、PR を待たせないため）。
+  // だから、ここから build・test・bundle を外すと、PR の前にそれを見る物が無くなる。
+  // 書式の検査を CI に入れないのは、swift-format の版で直し方が変わるため。
   "push": {
     "checks": [
       {
@@ -26,6 +29,11 @@
       {
         "name": "test",
         "run": ["swift", "test"],
+      },
+      {
+        // 束（build/Capture Player for Mac.app）が組めて、署名の検査が通ること
+        "name": "bundle",
+        "run": ["scripts/bundle.sh"],
       },
     ],
   },

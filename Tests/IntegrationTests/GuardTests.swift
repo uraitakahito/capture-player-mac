@@ -241,14 +241,15 @@ private let readResult = "return window.__result ?? null;"
     let player = try await Player(viewerDirectory: viewerDirectory, defaults: try #require(UserDefaults(suiteName: "test-\(UUID().uuidString)")))
     defer { player.server.stop() }
     let old = try await player.open(fixture("signed-der"))
-    var windowsWhenOldClosed: Int?
+    var anotherWindowIsOpen: Bool?
     let observer = NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: old.window, queue: nil) { _ in
-      MainActor.assumeIsolated { windowsWhenOldClosed = player.windows.count }
+      MainActor.assumeIsolated { anotherWindowIsOpen = player.windows.contains { $0 !== old } }
     }
     defer { NotificationCenter.default.removeObserver(observer) }
     try await player.setShowsAtCaptureScale(false)
-    // 古い窓が閉じる時（一覧から外れた直後）、新しい窓がもう在る。先に閉じる順だと、ここが 0 になる
-    #expect(windowsWhenOldClosed == 1)
+    // 古い窓が閉じる時、ほかの窓がもう在る。数で見ないのは、古い窓が一覧から外れる（delegate）のと、
+    // この observer のどちらが先に呼ばれるかを、Apple が約束していないため
+    #expect(anotherWindowIsOpen == true)
     #expect(player.windows.count == 1)
     player.windows.first?.window.close()
   }
