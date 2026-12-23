@@ -116,7 +116,7 @@ private let readResult = "return window.__result ?? null;"
     #expect(result["image"] as? String == "error")
     #expect(result["beacon"] as? Bool == false)
     #expect(result["webSocket"] as? String == "error")
-    #expect(result["frameOutside"] as? String != "loaded")
+    #expect(!(result["frameOutside"] as? String ?? "loaded").hasPrefix("loaded"))
     #expect(result["windowOpen"] as? String == "refused")
     #expect(result["serviceWorker"] as? String == "blocked")
     #expect(result["worker"] as? String == "blocked")
@@ -196,7 +196,7 @@ private let readResult = "return window.__result ?? null;"
   }
 
   @Test("規則が作れなければ、窓を作らず、file も配信に載せない") func playerOpensNothingWithoutRules() async throws {
-    let player = try await Player(viewerDirectory: viewerDirectory)
+    let player = try await Player(viewerDirectory: viewerDirectory, defaults: try #require(UserDefaults(suiteName: "test-\(UUID().uuidString)")))
     defer { player.server.stop() }
     await #expect(throws: GuardError.self) {
       try await player.open(fixture("signed-der"), rules: #"[{"trigger":{"url-filter":"^(a|b):"},"action":{"type":"block"}}]"#)
@@ -208,9 +208,63 @@ private let readResult = "return window.__result ?? null;"
     let opened = try #require(controller.replay.webView.url)
     let source = try #require(URLComponents(url: opened, resolvingAgainstBaseURL: false)?.queryItems?.first?.value)
     #expect(source.hasPrefix("/local/"))
+    #expect(controller.window is CaptureScaleWindow)
     controller.window.close()
     #expect(player.windows.isEmpty)
     let (_, response) = try await URLSession(configuration: .ephemeral).data(from: URL(string: player.server.origin + source)!)
     #expect((response as? HTTPURLResponse)?.statusCode == 404)
+  }
+
+  @Test("倍率の出し方を替えると、開いている窓を作り直し、設定を覚える") func togglingCaptureScaleReopensWindows() async throws {
+    let defaults = try #require(UserDefaults(suiteName: "test-\(UUID().uuidString)"))
+    let player = try await Player(viewerDirectory: viewerDirectory, defaults: defaults)
+    defer { player.server.stop() }
+    #expect(player.showsAtCaptureScale)
+    let first = try await player.open(fixture("signed-der"))
+    #expect(first.window is CaptureScaleWindow)
+
+    try await player.setShowsAtCaptureScale(false)
+    #expect(!player.showsAtCaptureScale)
+    #expect(defaults.bool(forKey: Player.captureScaleKey) == false)
+    #expect(player.windows.count == 1)
+    let second = try #require(player.windows.first)
+    #expect(second !== first)
+    #expect(!(second.window is CaptureScaleWindow))
+    #expect(second.file == first.file)
+
+    try await player.setShowsAtCaptureScale(true)
+    #expect(player.windows.first?.window is CaptureScaleWindow)
+    player.windows.first?.window.close()
+  }
+
+  @Test("倍率を替える時は、新しい窓を先に作ってから古い窓を閉じる（窓が 0 になる時を作らない）") func togglingKeepsAWindowOpen() async throws {
+    let player = try await Player(viewerDirectory: viewerDirectory, defaults: try #require(UserDefaults(suiteName: "test-\(UUID().uuidString)")))
+    defer { player.server.stop() }
+    let old = try await player.open(fixture("signed-der"))
+    var windowsWhenOldClosed: Int?
+    let observer = NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: old.window, queue: nil) { _ in
+      MainActor.assumeIsolated { windowsWhenOldClosed = player.windows.count }
+    }
+    defer { NotificationCenter.default.removeObserver(observer) }
+    try await player.setShowsAtCaptureScale(false)
+    // 古い窓が閉じる時（一覧から外れた直後）、新しい窓がもう在る。先に閉じる順だと、ここが 0 になる
+    #expect(windowsWhenOldClosed == 1)
+    #expect(player.windows.count == 1)
+    player.windows.first?.window.close()
+  }
+
+  @Test("倍率を替える途中で窓が作れなければ、古い窓を残し、設定を戻して投げる") func togglingKeepsOldWindowsWhenReopenFails() async throws {
+    let defaults = try #require(UserDefaults(suiteName: "test-\(UUID().uuidString)"))
+    let player = try await Player(viewerDirectory: viewerDirectory, defaults: defaults)
+    defer { player.server.stop() }
+    let old = try await player.open(fixture("signed-der"))
+    await #expect(throws: GuardError.self) {
+      try await player.setShowsAtCaptureScale(false, rules: #"[{"trigger":{"url-filter":"^(a|b):"},"action":{"type":"block"}}]"#)
+    }
+    #expect(player.windows.count == 1)
+    #expect(player.windows.first === old)
+    #expect(old.window is CaptureScaleWindow)
+    #expect(player.showsAtCaptureScale)
+    old.window.close()
   }
 }

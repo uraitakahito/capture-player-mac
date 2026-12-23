@@ -32,9 +32,11 @@ struct Timeout: Error, CustomStringConvertible {
 final class Stage {
   let window: NSWindow
 
-  init(_ view: NSView, size: NSSize = NSSize(width: 1280, height: 900)) {
+  /// - Parameter atCaptureScale: 倍率を 1 と答える窓（`CaptureScaleWindow`）に載せるか
+  init(_ view: NSView, size: NSSize = NSSize(width: 1280, height: 900), atCaptureScale: Bool = false) {
     NSApplication.shared.setActivationPolicy(.prohibited)
-    window = NSWindow(
+    let kind: NSWindow.Type = atCaptureScale ? CaptureScaleWindow.self : NSWindow.self
+    window = kind.init(
       contentRect: NSRect(origin: NSPoint(x: -30000, y: -30000), size: size), styleMask: [.borderless], backing: .buffered, defer: false)
     window.isReleasedWhenClosed = false
     window.ignoresMouseEvents = true
@@ -71,16 +73,21 @@ final class GuardedPage {
   let replay: ReplayView
   let stage: Stage
   var refused: [URL] = []
+  /// 人が押したリンクとして断った物
+  var refusedByUser: [URL] = []
 
-  init(viewer: URL = viewerDirectory, size: NSSize = NSSize(width: 1280, height: 900)) async throws {
+  init(viewer: URL = viewerDirectory, size: NSSize = NSSize(width: 1280, height: 900), atCaptureScale: Bool = false) async throws {
     server = try ViewerServer(viewerDirectory: viewer)
     try await server.start()
     let guarded = try await GuardedConfiguration.make(origin: ReplayOrigin(port: server.port))
     guarded.configuration.userContentController.addUserScript(
       WKUserScript(source: animationFrameShim, injectionTime: .atDocumentStart, forMainFrameOnly: false))
     replay = ReplayView(guarded: guarded)
-    stage = Stage(replay.webView, size: size)
-    replay.onRefused = { [weak self] url in self?.refused.append(url) }
+    stage = Stage(replay.webView, size: size, atCaptureScale: atCaptureScale)
+    replay.onRefused = { [weak self] url, byUser in
+      self?.refused.append(url)
+      if byUser { self?.refusedByUser.append(url) }
+    }
   }
 
   func close() {

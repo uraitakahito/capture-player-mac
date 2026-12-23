@@ -36,7 +36,8 @@ if [[ -z "$tagged" ]]; then
   echo "止めた: capture-player に tag $version が無い" >&2
   exit 1
 fi
-if [[ -z "$revision" || "$tagged" != "$revision"* ]]; then
+# revision は 7 字より短ければ照らさない（短いほど、たまたま頭が合う）
+if [[ ${#revision} -lt 7 || "$tagged" != "$revision"* ]]; then
   echo "止めた: __version の revision '$revision' が、tag $version の commit ${tagged:0:12} と違う" >&2
   exit 1
 fi
