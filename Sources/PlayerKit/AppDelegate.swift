@@ -86,6 +86,47 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValid
     alert.runModal()
   }
 
+  // MARK: - About
+
+  /// ライセンスと、ソースの在処（アプリと、同梱するビューア）を About に出す。
+  @objc public func showAbout(_ sender: Any?) {
+    NSApp.orderFrontStandardAboutPanel(options: [.credits: Self.credits(viewerTag: Self.bundledViewerTag())])
+    NSApp.activate()
+  }
+
+  /// 束の中のビューアの版（`Viewer/viewer.lock.json` の tag）。読めなければ nil
+  static func bundledViewerTag() -> String? {
+    guard let directory = try? Player.defaultViewerDirectory(),
+      let data = try? Data(contentsOf: directory.appendingPathComponent("viewer.lock.json")),
+      let lock = try? JSONSerialization.jsonObject(with: data) as? [String: String]
+    else { return nil }
+    return lock["tag"]
+  }
+
+  static func credits(viewerTag: String?) -> NSAttributedString {
+    let source = "https://github.com/uraitakahito/capture-player-mac"
+    let viewer = "https://github.com/uraitakahito/capture-player" + (viewerTag.map { "/tree/\($0)" } ?? "")
+    let text = NSMutableAttributedString(
+      string: """
+        Replays BrowserHive WACZ files without connecting to the network.
+
+        Free software under the GNU Affero General Public License, version 3 or later. There is NO WARRANTY.
+        Source: \(source)
+
+        Carries the viewer of capture-player\(viewerTag.map { " \($0)" } ?? "") (AGPL-3.0-or-later), a modified version of \
+        ReplayWeb.page and wabac.js by Webrecorder.
+        Source: \(viewer)
+
+        The license and notices are in the app's Resources (LICENSE, NOTICE.md).
+        """,
+      attributes: [.font: NSFont.systemFont(ofSize: NSFont.smallSystemFontSize), .foregroundColor: NSColor.labelColor])
+    for link in [source, viewer] {
+      let range = (text.string as NSString).range(of: link)
+      if range.location != NSNotFound { text.addAttribute(.link, value: link, range: range) }
+    }
+    return text
+  }
+
   // MARK: - 最近開いた file
 
   /// 「Open Recent」を、開くたびに作り直す（NSDocument を使わないアプリには、自動では入らない）。
@@ -163,7 +204,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValid
       main.addItem(item)
     }
     submenu(Self.appName) { menu in
-      menu.addItem(withTitle: "About \(Self.appName)", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+      menu.addItem(withTitle: "About \(Self.appName)", action: #selector(showAbout(_:)), keyEquivalent: "").target = self
       menu.addItem(.separator())
       menu.addItem(withTitle: "Hide \(Self.appName)", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
       menu.addItem(withTitle: "Quit \(Self.appName)", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")

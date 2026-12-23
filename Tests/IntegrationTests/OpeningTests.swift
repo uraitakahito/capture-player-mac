@@ -56,4 +56,12 @@ import WebKit
     #expect(page.refusedByUser.map(\.path) == ["/by-link"])
     #expect(outside.requests == [])
   }
+
+  @Test("About は、ライセンスと、アプリとビューアのソースの在処を言う") func aboutNamesLicenseAndSources() {
+    let credits = AppDelegate.credits(viewerTag: "v0.6.0").string
+    #expect(credits.contains("GNU Affero General Public License, version 3 or later"))
+    #expect(credits.contains("https://github.com/uraitakahito/capture-player-mac"))
+    #expect(credits.contains("https://github.com/uraitakahito/capture-player/tree/v0.6.0"))
+    #expect(credits.contains("NO WARRANTY"))
+  }
 }
