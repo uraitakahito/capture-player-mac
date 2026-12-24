@@ -89,7 +89,12 @@ private func frames(_ state: [String: Any]) -> [[String: Any]] { state["frames"]
     let (tampered, bad) = try await replay("signed-tampered", url: url, timestamp: "20261110190700")
     defer { tampered.close() }
     #expect(bad["signature"] as? Bool == false)
-    #expect((bad["ui"] as? String ?? "").contains("0 hashes verified, 2 invalid"))
+    // capture-player v0.9.0 から、Validation は照らした物だけを数え、数の下に WARC を照らしていない事を出す。
+    // 索引は初めのページを読む時に照らすので、verified の数は Archive Info を読む時による。invalid の数だけを見る
+    let goodUI = good["ui"] as? String ?? ""
+    let badUI = bad["ui"] as? String ?? ""
+    #expect(goodUI.contains("hashes verified WARC files not checked"))
+    #expect(badUI.contains("hashes verified, 1 invalid WARC files not checked"))
   }
 
   @Test("記録した乱数で、撮った時に選んだ物を選ぶ") func replaysRecordedRandom() async throws {

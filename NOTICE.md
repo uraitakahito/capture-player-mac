@@ -16,7 +16,7 @@ differs from the copy that was taken.
 
 | Files                                                               | Built from            | Source                                                       | License           |
 | ------------------------------------------------------------------- | --------------------- | ------------------------------------------------------------ | ----------------- |
-| `index.html`, `ui.js`, `sw.js`, `__version`, `SOURCE.txt`, `LICENSE` | capture-player v0.8.0 | <https://github.com/uraitakahito/capture-player/tree/v0.8.0> | AGPL-3.0-or-later |
+| `index.html`, `ui.js`, `sw.js`, `__version`, `SOURCE.txt`, `LICENSE` | capture-player v0.9.0 | <https://github.com/uraitakahito/capture-player/tree/v0.9.0> | AGPL-3.0-or-later |
 
 `Viewer/viewer.lock.json` records the tag and its commit, and `Viewer/SHA256SUMS`
 the hash of each file.
@@ -26,7 +26,7 @@ ReplayWeb.page 2.5.8 and wabac.js 2.28.3, both Copyright (C) 2020 Webrecorder
 Software, and wombat 3.11.6, Copyright (C) 2014-2020 Webrecorder Software,
 Rhizome, and Contributors. All three are AGPL-3.0-or-later. What capture-player
 changed in them, and when, is listed in its own
-[NOTICE.md](https://github.com/uraitakahito/capture-player/blob/v0.8.0/NOTICE.md);
+[NOTICE.md](https://github.com/uraitakahito/capture-player/blob/v0.9.0/NOTICE.md);
 those changes are by the capture-player authors and under the same license.
 `ui.js` and `sw.js` also bundle third-party packages. The notices that the build
 keeps for them are in the banners inside the files.
