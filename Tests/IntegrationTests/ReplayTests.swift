@@ -67,6 +67,36 @@ private func replay(_ name: String, url: String, timestamp: String, atCaptureSca
 
 private func frames(_ state: [String: Any]) -> [[String: Any]] { state["frames"] as? [[String: Any]] ?? [] }
 
+/// ビューアの画面の字に `needle` が出るまで待つ（再生の枠を開かない見本のため。`needle` に ' と \ は書かない）
+private func textState(_ needle: String) -> String {
+  """
+  const text = [];
+  const walk = (root) => {
+    for (const el of root.querySelectorAll('*')) if (el.shadowRoot) walk(el.shadowRoot);
+    text.push(root.textContent ?? '');
+  };
+  walk(document);
+  const ui = text.join(' ').replace(/\\s+/g, ' ');
+  return ui.includes('\(needle)') ? { ui } : null;
+  """
+}
+
+/// 見本をページの一覧で開き、画面の字に `needle` が出るまで待つ。
+@MainActor
+private func openList(_ name: String, until needle: String) async throws -> (page: GuardedPage, state: [String: Any]) {
+  let page = try await GuardedPage(size: NSSize(width: 1400, height: 1000))
+  var address = URLComponents(string: page.replay.origin.string + "/")!
+  address.queryItems = [URLQueryItem(name: "source", value: page.server.open(fixture(name)))]
+  address.percentEncodedFragment = "view=pages"
+  page.replay.webView.load(URLRequest(url: address.url!))
+  do {
+    return (page, try await poll(page.replay.webView, textState(needle)))
+  } catch {
+    page.close()
+    throw error
+  }
+}
+
 /// 期待は capture-player の e2e（Chrome）と同じ物。ビューアを取り込み直した時に、WebKit で壊れた所がここで分かる。
 @MainActor @Suite("見本の WACZ の再生", .serialized) struct ReplayTests {
   @Test("記録したページが出て、署名の無い WACZ は not signed と出る") func replaysRecordedPage() async throws {
@@ -93,8 +123,46 @@ private func frames(_ state: [String: Any]) -> [[String: Any]] { state["frames"]
     // 索引は初めのページを読む時に照らすので、verified の数は Archive Info を読む時による。invalid の数だけを見る
     let goodUI = good["ui"] as? String ?? ""
     let badUI = bad["ui"] as? String ?? ""
-    #expect(goodUI.contains("hashes verified WARC files not checked"))
-    #expect(badUI.contains("hashes verified, 1 invalid WARC files not checked"))
+    // v0.11.0 から、索引を照らす前は「, N not checked yet」が数の行に足される
+    #expect(goodUI.contains("hashes verified") && goodUI.contains("WARC files not checked"))
+    #expect(!goodUI.contains(", 1 invalid"))
+    #expect(badUI.contains("hashes verified, 1 invalid"))
+    // 署名が照合に落ちた時は、署名した者の名・証明書・署名した側の Package Hash を出さない（capture-player v0.12.0 から）
+    #expect(goodUI.contains("signer.example.invalid View Certificate"))
+    #expect(badUI.contains("Not verified: the signature did not verify"))
+    #expect(!badUI.contains("signer.example.invalid"))
+    #expect(!badUI.contains("View Certificate"))
+  }
+
+  @Test("署名は通るが、名乗る名が証明書の名と合わない WACZ は、名を確かめた名として出さない") func hidesUnverifiedSigner()
+    async throws
+  {
+    let (page, state) = try await replay(
+      "signed-other-domain", url: "http://capture-fixtures.capture-ledger:8080/plain-html", timestamp: "20261110190700")
+    defer { page.close() }
+    #expect(state["signature"] as? Bool == true)
+    let ui = state["ui"] as? String ?? ""
+    #expect(ui.contains("Not verified: no certificate for this name signed it"))
+    #expect(!ui.contains("other.example.invalid"))
+    #expect(!ui.contains("signer.example.invalid"))
+  }
+
+  @Test("WACZ を包んだ 1 つの file は、外は署名していないと言い、中の署名を数えて、中のページを再生する") func replaysWrapped()
+    async throws
+  {
+    let (page, state) = try await replay(
+      "wrapped-signed.multi", url: "http://capture-fixtures.capture-ledger:8080/plain-html", timestamp: "20261110190700")
+    defer { page.close() }
+    let ui = state["ui"] as? String ?? ""
+    #expect(ui.contains("This file is not signed itself. It holds 2 WACZ files"))
+    #expect(ui.contains("Signatures inside: 2 of 2 valid (signed by signer.example.invalid)."))
+    #expect(frames(state).contains { ($0["text"] as? String ?? "").contains("ok") })
+  }
+
+  @Test("途中で切れた包んだ file は、空の file として開かず、切れていると言う") func refusesCutWrapped() async throws {
+    let (page, state) = try await openList("wrapped-cut-middle.multi", until: "This file is incomplete")
+    defer { page.close() }
+    #expect((state["ui"] as? String ?? "").contains("It may have been cut short while it was downloaded or copied"))
   }
 
   @Test("記録した乱数で、撮った時に選んだ物を選ぶ") func replaysRecordedRandom() async throws {
