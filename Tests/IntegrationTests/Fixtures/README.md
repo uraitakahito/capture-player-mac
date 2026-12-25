@@ -19,5 +19,10 @@
 | `truncated-document.wacz`     | 本文を残さなかった文書の知らせ                              |
 | `with-screenshots.wacz`       | ページの一覧の絵・検索                                      |
 | `language.wacz`               | 撮った時の言語をページに返す（Mac の言語に依らず出る）      |
+| `signed-other-domain.wacz` | 署名は通るが、名乗る名が証明書の名と合わず、名を出さない |
+| `wrapped-signed.multi.wacz` | WACZ を包んだ 1 つの file: 外は署名していないと言い、中の署名を数え、中のページを再生する |
+| `wrapped-cut-middle.multi.wacz` | 途中で切れた包んだ file: 空の file として開かず、切れていると言う |
+
+後の 3 本（`signed-other-domain.wacz`・`wrapped-*.multi.wacz`）は、capture-player v0.13.0 の `test-e2e/fixtures/` の作り物（`derive-signed.ts`・`derive-wrapped.ts` が `signed-der.wacz` から組む物。2026-12-25 に写した）。
 
 `language.wacz` だけは、BrowserHive が撮った物でなく、capture-player v0.8.0 の `test-e2e/fixtures/make-language.ts` が手で組んだ作り物（2026-12-24 に tag `v0.8.0` から写した。host は `fixture.test`）。
