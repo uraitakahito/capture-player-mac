@@ -15,7 +15,7 @@ app="build/$name.app"
 scripts/check-viewer.sh
 swift build -c release --product CapturePlayerMac
 
-# 版は、いちばん近い tag（v を外す）。tag が無ければ 0.0.0
+# バージョンは、いちばん近い tag（v を外す）。tag が無ければ 0.0.0
 version=$(git describe --tags --abbrev=0 2>/dev/null | sed 's/^v//' || true)
 version=${version:-0.0.0}
 

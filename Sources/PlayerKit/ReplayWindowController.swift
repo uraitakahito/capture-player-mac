@@ -8,7 +8,7 @@ import ReplayGuard
 /// capture-player のビューアは CSS の `zoom` で倍率を見せかけるが、これは WebKit では効かない（macOS 27.3 で確かめた）。
 ///
 /// WebKit が窓の `backingScaleFactor` を読む事に頼っている。Apple が文書で約束した振る舞いではないので、
-/// macOS の版が上がって効かなくなりうる。その時は、結合の試験（「撮った時の倍率の窓では…」）が赤くなる。
+/// macOS のバージョンが上がって効かなくなりうる。その時は、結合の試験（「撮った時の倍率の窓では…」）が赤くなる。
 public final class CaptureScaleWindow: NSWindow {
   public override var backingScaleFactor: CGFloat { 1 }
 }

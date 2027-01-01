@@ -8,12 +8,12 @@
 # 取った物が「capture-player のその tag の build」だと言えない時は、何も書かずに止まる:
 # - release の束の sha256 が、隣に添えた値と違う（tag で取る時）
 # - release の束の中の file が、ふつうの file でない（tag で取る時）
-# - __version の版が、名指した tag と違う（tag で取る時）
-# - __version の版が vX.Y.Z の形でない（build の時に tag が渡らないと unknown になる）
+# - __version のバージョンが、名指した tag と違う（tag で取る時）
+# - __version のバージョンが vX.Y.Z の形でない（build の時に tag が渡らないと unknown になる）
 # - __version の revision が、capture-player のその tag の commit と違う
 # NOTICE.md が指すソースの在処（tag の URL）は、この照らしに依る。
 # sha256 で分かるのは、壊れずに届いた事だけ（値も同じ release から取る）。誰が build したかは分からない。
-# 作業の木が汚れた build かどうかまでは、版の字からは分からない。
+# 作業の木が汚れた build かどうかまでは、バージョンの字からは分からない。
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -47,11 +47,11 @@ field() { sed -n "s/.*\"$1\":\"\([^\"]*\)\".*/\1/p" "$tmp/__version"; }
 version=$(field version)
 revision=$(field revision)
 if [[ ! "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-  echo "止めた: __version の版が tag の形でない: '$version'" >&2
+  echo "止めた: __version のバージョンが tag の形でない: '$version'" >&2
   exit 1
 fi
 if [[ "$from" == v* && "$version" != "$from" ]]; then
-  echo "止めた: $from を名指したが、__version の版は '$version'" >&2
+  echo "止めた: $from を名指したが、__version のバージョンは '$version'" >&2
   exit 1
 fi
 
@@ -80,4 +80,4 @@ cat > "$root/Viewer/viewer.lock.json" <<JSON
   "wabac": "$(field wabac)"
 }
 JSON
-echo "取り込んだ: capture-player ${version} (${tagged:0:12}) → Viewer/。NOTICE.md の版を合わせること"
+echo "取り込んだ: capture-player ${version} (${tagged:0:12}) → Viewer/。NOTICE.md のバージョンを合わせること"
