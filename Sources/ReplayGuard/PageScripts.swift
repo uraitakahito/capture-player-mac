@@ -9,7 +9,7 @@ public enum PageScripts {
   /// 消せなかった名が在っても、この script は黙って進む（ページの中からアプリへ知らせる道を作らないため）。
   /// 消えている事は、結合の試験が見る: ページ・その場で作った空の枠・読み込んだ枠と、中の枠に通す 3 つの形
   /// （`data:`・`blob:`・`srcdoc`）の文書の中に、5 つの名が 1 つも残らない（macOS 27.3）。
-  /// WebKit の版が上がって、どれかの枠に script が入らなくなれば、その試験が赤くなる。
+  /// WebKit のバージョンが上がって、どれかの枠に script が入らなくなれば、その試験が赤くなる。
   public static let removeWebRTC = """
     for (const name of ['RTCPeerConnection', 'webkitRTCPeerConnection', 'RTCDataChannel', 'RTCSessionDescription', 'RTCIceCandidate']) {
       try {

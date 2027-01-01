@@ -95,7 +95,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValid
     NSApp.activate()
   }
 
-  /// 束の中のビューアの版（`Viewer/viewer.lock.json` の tag）。読めなければ nil
+  /// 束の中のビューアのバージョン（`Viewer/viewer.lock.json` の tag）。読めなければ nil
   static func bundledViewerTag() -> String? {
     guard let directory = try? Player.defaultViewerDirectory(),
       let data = try? Data(contentsOf: directory.appendingPathComponent("viewer.lock.json")),
